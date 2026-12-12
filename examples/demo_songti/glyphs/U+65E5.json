@@ -1,0 +1,76 @@
+{
+  "char": "日",
+  "codepoint": 26085,
+  "unicode": "U+65E5",
+  "glyph_name": "uni65E5",
+  "advance_width": 1000,
+  "mode": "strokes",
+  "strokes": [
+    {
+      "type": "shu",
+      "p0": [
+        255,
+        180
+      ],
+      "p1": [
+        255,
+        845
+      ],
+      "weight": 0.95,
+      "end": "chuilu"
+    },
+    {
+      "type": "hengzhe",
+      "p0": [
+        255,
+        180
+      ],
+      "p1": [
+        745,
+        180
+      ],
+      "p2": [
+        745,
+        845
+      ],
+      "weight": 0.95
+    },
+    {
+      "type": "heng",
+      "p0": [
+        255,
+        495
+      ],
+      "p1": [
+        745,
+        495
+      ],
+      "weight": 0.88,
+      "serif": false
+    },
+    {
+      "type": "heng",
+      "p0": [
+        255,
+        820
+      ],
+      "p1": [
+        745,
+        820
+      ],
+      "weight": 0.92,
+      "serif": false
+    }
+  ],
+  "svg_paths": [],
+  "svg_viewbox": [
+    0.0,
+    0.0,
+    1000.0,
+    1000.0
+  ],
+  "tags": [
+    "nature",
+    "cjk"
+  ]
+}

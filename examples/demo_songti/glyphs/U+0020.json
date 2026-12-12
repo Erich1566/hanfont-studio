@@ -1,0 +1,19 @@
+{
+  "char": " ",
+  "codepoint": 32,
+  "unicode": "U+0020",
+  "glyph_name": "uni0020",
+  "advance_width": 500,
+  "mode": "strokes",
+  "strokes": [],
+  "svg_paths": [],
+  "svg_viewbox": [
+    0.0,
+    0.0,
+    1000.0,
+    1000.0
+  ],
+  "tags": [
+    "space"
+  ]
+}

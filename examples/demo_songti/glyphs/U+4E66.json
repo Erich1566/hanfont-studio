@@ -1,0 +1,82 @@
+{
+  "char": "书",
+  "codepoint": 20070,
+  "unicode": "U+4E66",
+  "glyph_name": "uni4E66",
+  "advance_width": 1000,
+  "mode": "strokes",
+  "strokes": [
+    {
+      "type": "hengzhe",
+      "p0": [
+        240,
+        235
+      ],
+      "p1": [
+        710,
+        235
+      ],
+      "p2": [
+        695,
+        425
+      ],
+      "weight": 0.9
+    },
+    {
+      "type": "hengzhegou",
+      "p0": [
+        145,
+        435
+      ],
+      "p1": [
+        830,
+        435
+      ],
+      "p2": [
+        805,
+        760
+      ],
+      "hook": [
+        700,
+        715
+      ],
+      "weight": 0.92
+    },
+    {
+      "type": "shu",
+      "p0": [
+        465,
+        110
+      ],
+      "p1": [
+        465,
+        905
+      ],
+      "weight": 0.96,
+      "end": "xuanzhen"
+    },
+    {
+      "type": "dian",
+      "p0": [
+        575,
+        295
+      ],
+      "p1": [
+        675,
+        390
+      ],
+      "weight": 0.86
+    }
+  ],
+  "svg_paths": [],
+  "svg_viewbox": [
+    0.0,
+    0.0,
+    1000.0,
+    1000.0
+  ],
+  "tags": [
+    "culture",
+    "cjk"
+  ]
+}

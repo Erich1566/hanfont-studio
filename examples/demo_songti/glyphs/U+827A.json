@@ -1,0 +1,109 @@
+{
+  "char": "艺",
+  "codepoint": 33402,
+  "unicode": "U+827A",
+  "glyph_name": "uni827A",
+  "advance_width": 1000,
+  "mode": "strokes",
+  "strokes": [
+    {
+      "type": "heng",
+      "p0": [
+        145,
+        275
+      ],
+      "p1": [
+        855,
+        275
+      ],
+      "weight": 0.88,
+      "serif": true
+    },
+    {
+      "type": "shu",
+      "p0": [
+        365,
+        130
+      ],
+      "p1": [
+        365,
+        395
+      ],
+      "weight": 0.86,
+      "end": "chuilu"
+    },
+    {
+      "type": "shu",
+      "p0": [
+        645,
+        130
+      ],
+      "p1": [
+        645,
+        395
+      ],
+      "weight": 0.86,
+      "end": "chuilu"
+    },
+    {
+      "type": "heng",
+      "p0": [
+        205,
+        505
+      ],
+      "p1": [
+        770,
+        505
+      ],
+      "weight": 0.92,
+      "serif": true
+    },
+    {
+      "type": "pie",
+      "p0": [
+        760,
+        515
+      ],
+      "c1": [
+        520,
+        670
+      ],
+      "p1": [
+        295,
+        825
+      ],
+      "weight": 0.92
+    },
+    {
+      "type": "shuwangou",
+      "p0": [
+        295,
+        825
+      ],
+      "p1": [
+        295,
+        855
+      ],
+      "p2": [
+        835,
+        855
+      ],
+      "hook": [
+        855,
+        725
+      ],
+      "weight": 0.92
+    }
+  ],
+  "svg_paths": [],
+  "svg_viewbox": [
+    0.0,
+    0.0,
+    1000.0,
+    1000.0
+  ],
+  "tags": [
+    "culture",
+    "cjk"
+  ]
+}

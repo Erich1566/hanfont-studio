@@ -1,0 +1,48 @@
+{
+  "char": "，",
+  "codepoint": 65292,
+  "unicode": "U+FF0C",
+  "glyph_name": "uniFF0C",
+  "advance_width": 1000,
+  "mode": "strokes",
+  "strokes": [
+    {
+      "type": "dian",
+      "p0": [
+        210,
+        710
+      ],
+      "p1": [
+        285,
+        835
+      ],
+      "weight": 0.95
+    },
+    {
+      "type": "pie",
+      "p0": [
+        280,
+        810
+      ],
+      "c1": [
+        250,
+        880
+      ],
+      "p1": [
+        175,
+        925
+      ],
+      "weight": 0.72
+    }
+  ],
+  "svg_paths": [],
+  "svg_viewbox": [
+    0.0,
+    0.0,
+    1000.0,
+    1000.0
+  ],
+  "tags": [
+    "punct"
+  ]
+}

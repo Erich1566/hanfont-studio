@@ -1,0 +1,59 @@
+{
+  "char": "1",
+  "codepoint": 49,
+  "unicode": "U+0031",
+  "glyph_name": "uni0031",
+  "advance_width": 600,
+  "mode": "strokes",
+  "strokes": [
+    {
+      "type": "heng",
+      "p0": [
+        180,
+        255
+      ],
+      "p1": [
+        320,
+        255
+      ],
+      "weight": 0.75,
+      "serif": false
+    },
+    {
+      "type": "shu",
+      "p0": [
+        320,
+        185
+      ],
+      "p1": [
+        320,
+        810
+      ],
+      "weight": 0.86,
+      "end": "chuilu"
+    },
+    {
+      "type": "heng",
+      "p0": [
+        160,
+        810
+      ],
+      "p1": [
+        460,
+        810
+      ],
+      "weight": 0.78,
+      "serif": false
+    }
+  ],
+  "svg_paths": [],
+  "svg_viewbox": [
+    0.0,
+    0.0,
+    1000.0,
+    1000.0
+  ],
+  "tags": [
+    "digit"
+  ]
+}

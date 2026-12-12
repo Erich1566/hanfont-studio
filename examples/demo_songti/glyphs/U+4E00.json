@@ -1,0 +1,34 @@
+{
+  "char": "一",
+  "codepoint": 19968,
+  "unicode": "U+4E00",
+  "glyph_name": "uni4E00",
+  "advance_width": 1000,
+  "mode": "strokes",
+  "strokes": [
+    {
+      "type": "heng",
+      "p0": [
+        110,
+        500
+      ],
+      "p1": [
+        890,
+        500
+      ],
+      "weight": 1.0,
+      "serif": true
+    }
+  ],
+  "svg_paths": [],
+  "svg_viewbox": [
+    0.0,
+    0.0,
+    1000.0,
+    1000.0
+  ],
+  "tags": [
+    "basic",
+    "cjk"
+  ]
+}

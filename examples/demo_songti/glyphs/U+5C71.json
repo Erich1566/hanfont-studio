@@ -1,0 +1,63 @@
+{
+  "char": "山",
+  "codepoint": 23665,
+  "unicode": "U+5C71",
+  "glyph_name": "uni5C71",
+  "advance_width": 1000,
+  "mode": "strokes",
+  "strokes": [
+    {
+      "type": "shu",
+      "p0": [
+        500,
+        130
+      ],
+      "p1": [
+        500,
+        820
+      ],
+      "weight": 1.0,
+      "end": "chuilu"
+    },
+    {
+      "type": "shuzhe",
+      "p0": [
+        200,
+        390
+      ],
+      "p1": [
+        200,
+        825
+      ],
+      "p2": [
+        810,
+        825
+      ],
+      "weight": 0.95
+    },
+    {
+      "type": "shu",
+      "p0": [
+        810,
+        370
+      ],
+      "p1": [
+        810,
+        875
+      ],
+      "weight": 0.95,
+      "end": "chuilu"
+    }
+  ],
+  "svg_paths": [],
+  "svg_viewbox": [
+    0.0,
+    0.0,
+    1000.0,
+    1000.0
+  ],
+  "tags": [
+    "nature",
+    "cjk"
+  ]
+}

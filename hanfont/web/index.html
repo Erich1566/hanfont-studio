@@ -1,0 +1,2130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>汉造字 · HanFont Studio v1.0</title>
+<style>
+  :root {
+    --bg: #f5f2eb;
+    --paper: #fffdf9;
+    --panel: #faf8f3;
+    --ink: #1e1c1a;
+    --ink-soft: #5c564e;
+    --ink-mute: #8c847a;
+    --line: #e4ddd2;
+    --line-strong: #cfc6b8;
+    --accent: #b83b2a;
+    --accent-soft: #f9ebe8;
+    --accent-hover: #9a2f20;
+    --teal: #1f6f6d;
+    --teal-soft: #e6f2f1;
+    --radius: 10px;
+    --shadow: 0 2px 10px rgba(30, 28, 26, 0.05);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    font-size: 13px; line-height: 1.5;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button {
+    cursor: pointer; border: 1px solid var(--line-strong);
+    background: var(--paper); border-radius: 7px; padding: 5px 11px;
+    transition: all 0.14s ease;
+  }
+  button:hover { border-color: var(--ink-soft); background: #f2ede4; }
+  button.primary {
+    background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600;
+  }
+  button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  button.teal {
+    background: var(--teal); color: #fff; border-color: var(--teal); font-weight: 600;
+  }
+  button.teal:hover { background: #185856; }
+  button.ghost { background: transparent; border-color: transparent; }
+  button.ghost:hover { background: rgba(30,28,26,0.06); }
+  button.sm { padding: 3px 8px; font-size: 12px; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  /* Header */
+  header {
+    height: 54px; background: var(--paper); border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 18px; position: sticky; top: 0; z-index: 30;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .seal {
+    width: 30px; height: 30px; border-radius: 6px; background: var(--accent);
+    color: #fff; font-weight: 700; font-size: 16px;
+    display: grid; place-items: center; letter-spacing: 0;
+    box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.28);
+  }
+  .brand-title { font-weight: 700; font-size: 15px; letter-spacing: 0.02em; }
+  .ver-pill {
+    font-size: 11px; padding: 1px 6px; border-radius: 99px;
+    background: var(--bg); color: var(--ink-soft); border: 1px solid var(--line);
+  }
+  .meta-btn {
+    display: flex; align-items: center; gap: 6px; padding: 4px 10px;
+    border-radius: 8px; background: var(--panel); border: 1px solid var(--line);
+    font-size: 12px;
+  }
+  .header-actions { display: flex; align-items: center; gap: 8px; }
+  .dl-links { display: flex; gap: 5px; align-items: center; }
+  .dl-links a {
+    font-size: 11px; padding: 3px 8px; border-radius: 6px; text-decoration: none;
+    background: var(--teal-soft); color: var(--teal); font-weight: 600;
+    border: 1px solid rgba(31,111,109,0.2);
+  }
+  .dl-links a:hover { background: var(--teal); color: #fff; }
+
+  /* Main 3-column workspace */
+  .studio {
+    display: grid;
+    grid-template-columns: 310px minmax(460px, 1fr) 330px;
+    height: calc(100vh - 54px);
+    overflow: hidden;
+  }
+  .col {
+    overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .col-left { background: var(--panel); border-right: 1px solid var(--line); }
+  .col-center { background: var(--bg); align-items: center; }
+  .col-right { background: var(--panel); border-left: 1px solid var(--line); }
+
+  .card {
+    background: var(--paper); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 12px; box-shadow: var(--shadow);
+  }
+  .card-title {
+    font-size: 12px; font-weight: 700; color: var(--ink-soft);
+    letter-spacing: 0.04em; margin: 0 0 10px 0;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+
+  /* Visual Preset Grid */
+  .preset-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px;
+  }
+  .preset-card {
+    border: 1.5px solid var(--line); border-radius: 8px; padding: 8px 9px;
+    background: var(--paper); text-align: left; cursor: pointer;
+    transition: all 0.14s ease; display: flex; flex-direction: column; gap: 2px;
+  }
+  .preset-card:hover { border-color: var(--ink-soft); background: #f8f5ef; }
+  .preset-card.active {
+    border-color: var(--accent); background: var(--accent-soft);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .preset-name { font-weight: 700; font-size: 13px; color: var(--ink); }
+  .preset-tag { font-size: 11px; color: var(--ink-mute); line-height: 1.3; }
+
+  /* Sliders */
+  .slider-row {
+    display: flex; flex-direction: column; gap: 3px; margin-bottom: 9px;
+  }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-head {
+    display: flex; justify-content: space-between; align-items: center; font-size: 12px;
+  }
+  .slider-val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--ink-soft); }
+  input[type="range"] {
+    width: 100%; accent-color: var(--accent); height: 5px; cursor: pointer;
+  }
+  select, input[type="text"], input[type="number"] {
+    width: 100%; padding: 5px 8px; border: 1px solid var(--line-strong);
+    border-radius: 6px; background: var(--paper); font-size: 12px;
+  }
+
+  /* Active Template Banner */
+  .tpl-banner {
+    background: var(--teal-soft); border: 1px solid rgba(31,111,109,0.28);
+    border-radius: 8px; padding: 8px 10px; font-size: 12px; color: var(--teal);
+    display: none; flex-direction: column; gap: 6px;
+  }
+  .tpl-banner.show { display: flex; }
+
+  /* Center Canvas & Glyph Bar */
+  .glyph-strip-wrap {
+    width: 100%; max-width: 720px; background: var(--paper);
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px;
+    box-shadow: var(--shadow);
+  }
+  .glyph-pills {
+    display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px;
+  }
+  .glyph-pill {
+    min-width: 34px; height: 34px; border-radius: 7px; border: 1px solid var(--line);
+    background: var(--panel); display: grid; place-items: center;
+    font-size: 15px; font-weight: 600; cursor: pointer; flex-shrink: 0;
+  }
+  .glyph-pill:hover { border-color: var(--ink-soft); }
+  .glyph-pill.active {
+    background: var(--accent); color: #fff; border-color: var(--accent);
+  }
+
+  .canvas-card {
+    width: 100%; max-width: 720px; background: var(--paper);
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 12px;
+    box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px;
+  }
+  .canvas-toolbar {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;
+  }
+  .canvas-stage {
+    width: 100%; display: flex; justify-content: center;
+  }
+  #editorSvg {
+    width: 100%; max-width: 440px; aspect-ratio: 1 / 1;
+    background: #fff; border: 1px solid var(--line-strong); border-radius: 8px;
+    touch-action: none; user-select: none;
+  }
+  .handle-circle {
+    cursor: grab; transition: r 0.1s ease;
+  }
+  .handle-circle:active { cursor: grabbing; }
+
+  /* Real-time SVG Specimen Strip */
+  .specimen-card {
+    width: 100%; max-width: 720px; background: var(--paper);
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 12px;
+    box-shadow: var(--shadow);
+  }
+  .specimen-input-row {
+    display: flex; gap: 8px; align-items: center; margin-bottom: 10px;
+  }
+  .specimen-input-row input { flex: 1; min-width: 0; }
+  .specimen-strip {
+    display: flex; flex-wrap: wrap; gap: 4px; align-items: center;
+    min-height: 74px; padding: 10px; border-radius: 8px;
+    background: #fcfaf5; border: 1px solid var(--line);
+  }
+  .spec-cell {
+    width: 64px; height: 64px; position: relative;
+    border: 1px dashed rgba(207,198,184,0.45); border-radius: 4px;
+    display: grid; place-items: center;
+  }
+  .spec-cell.missing { color: var(--ink-mute); font-size: 22px; background: #f3efe8; }
+
+  /* Tabs on Right Column */
+  .tabs {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+    background: var(--bg); padding: 4px; border-radius: 8px; border: 1px solid var(--line);
+  }
+  .tab-btn {
+    border: none; background: transparent; padding: 6px 4px; font-size: 12px;
+    font-weight: 600; color: var(--ink-soft); border-radius: 6px;
+  }
+  .tab-btn.active { background: var(--paper); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+  .tab-pane { display: none; flex-direction: column; gap: 10px; }
+  .tab-pane.active { display: flex; }
+
+  /* Stroke List */
+  .stroke-item {
+    border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px;
+    background: var(--paper); cursor: pointer; display: flex; flex-direction: column; gap: 5px;
+  }
+  .stroke-item.active { border-color: var(--accent); background: var(--accent-soft); }
+  .stroke-row-top { display: flex; align-items: center; justify-content: space-between; }
+
+  /* Template items */
+  .tpl-item {
+    border: 1px solid var(--line); border-radius: 7px; padding: 8px;
+    background: var(--paper); display: flex; flex-direction: column; gap: 5px;
+  }
+
+  /* Image Drop Zone */
+  .drop-zone {
+    border: 2px dashed var(--line-strong); border-radius: 8px; padding: 14px;
+    text-align: center; background: #fcfaf6; cursor: pointer; transition: all 0.15s;
+  }
+  .drop-zone:hover, .drop-zone.drag { border-color: var(--accent); background: var(--accent-soft); }
+  .img-preview-wrap {
+    position: relative; width: 100%; border-radius: 6px; overflow: hidden;
+    border: 1px solid var(--line); background: #fff; display: none;
+  }
+  .img-preview-wrap.show { display: block; }
+  .img-preview-wrap img { width: 100%; display: block; }
+  .img-preview-wrap canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+  }
+
+  .kv-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+    font-size: 11px; background: var(--panel); padding: 8px; border-radius: 6px;
+  }
+  .kv-item span { color: var(--ink-mute); display: block; }
+  .kv-item strong { color: var(--ink); font-size: 12px; }
+
+  details summary {
+    cursor: pointer; font-weight: 600; font-size: 12px; color: var(--ink-soft);
+    list-style: none; display: flex; align-items: center; justify-content: space-between;
+  }
+  details summary::-webkit-details-marker { display: none; }
+  details[open] summary { margin-bottom: 8px; color: var(--ink); }
+
+  /* Toast */
+  #toast {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    background: var(--ink); color: #fff; padding: 8px 16px; border-radius: 99px;
+    font-size: 12px; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 99;
+  }
+  #toast.show { opacity: 0.94; }
+
+  /* Metadata Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(30,28,26,0.42);
+    display: none; place-items: center; z-index: 60;
+  }
+  .modal-backdrop.show { display: grid; }
+  .modal-box {
+    width: 380px; background: var(--paper); border-radius: 12px;
+    padding: 18px; box-shadow: 0 12px 36px rgba(0,0,0,0.18);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .field-label { font-size: 11px; color: var(--ink-soft); margin-bottom: 3px; display: block; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="seal">汉</div>
+    <div>
+      <span class="brand-title">汉造字 · HanFont Studio</span>
+      <span class="ver-pill" id="versionPill">v1.0.0</span>
+    </div>
+    <button class="meta-btn" id="btnEditMeta" title="点击修改字体中英文名称与作者">
+      <strong id="metaNameZh">汉造宋体</strong>
+      <span style="color:var(--ink-mute)" id="metaNameEn">HanFont Song</span>
+      <span style="color:var(--accent)">✎</span>
+    </button>
+  </div>
+  <div class="header-actions">
+    <button class="sm" id="btnOpenVision">📷 图片提风/识字</button>
+    <button class="sm" id="btnSeed">补全基础字库</button>
+    <button class="primary sm" id="btnBuild">编译导出字体</button>
+    <div class="dl-links" id="dlLinks"></div>
+  </div>
+</header>
+
+<main class="studio">
+  <!-- LEFT COLUMN: L1 Style Presets & Macro Sliders -->
+  <section class="col col-left">
+    <div class="card">
+      <div class="card-title">
+        <span>一键字风预设</span>
+        <span style="font-weight:400;color:var(--ink-mute)">6 套专业母版</span>
+      </div>
+      <div class="preset-grid" id="presetGrid"></div>
+    </div>
+
+    <div class="tpl-banner" id="tplBanner">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>✨ 已应用图片提取风格模板</strong>
+        <button class="sm" id="btnClearTpl">恢复纯预设</button>
+      </div>
+      <div id="tplBannerDesc" style="font-size:11px;opacity:0.9;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>快捷手感调节</span>
+        <span style="font-weight:400;color:var(--ink-mute)">拖动实时生效</span>
+      </div>
+      <div id="macroSliders"></div>
+    </div>
+
+    <div class="card">
+      <details id="proSlidersDetails">
+        <summary>
+          <span>专业字型参数精调 (Pro)</span>
+          <span style="font-size:11px;color:var(--ink-mute)">展开 ▾</span>
+        </summary>
+        <div style="display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:10px;">
+          <div>
+            <label class="field-label">端头与起收笔家族</label>
+            <select id="selTerminal">
+              <option value="songti_tri">经典宋体三角衬线 (songti_tri)</option>
+              <option value="diaoban_knife">古籍雕版刀刻锐角 (diaoban_knife)</option>
+              <option value="heiti_flat">现代黑体平切口 (heiti_flat)</option>
+              <option value="heiti_flare">人文黑体微喇叭 (heiti_flare)</option>
+              <option value="yuanti_cap">温润圆体真半圆帽 (yuanti_cap)</option>
+              <option value="kaishu_brush">手写楷书毛笔顿锋 (kaishu_brush)</option>
+              <option value="fangsong_bevel">清雅仿宋斜切小顿 (fangsong_bevel)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">折笔转角结构</label>
+            <select id="selCorner">
+              <option value="songti_shoulder">宋体外扩折肩 (songti_shoulder)</option>
+              <option value="diaoban_cut">雕版刀刻折角 (diaoban_cut)</option>
+              <option value="heiti_sharp">黑体利落直角 (heiti_sharp)</option>
+              <option value="yuanti_round">圆体平滑圆弧 (yuanti_round)</option>
+              <option value="kaishu_turn">楷书提按圆转 (kaishu_turn)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">钩锋风格</label>
+            <select id="selHook">
+              <option value="classic_sharp">宋/楷锐利出锋 (classic_sharp)</option>
+              <option value="heiti_stub">黑体短平几何钩 (heiti_stub)</option>
+              <option value="yuanti_soft">圆体柔圆胶囊钩 (yuanti_soft)</option>
+              <option value="diaoban_blade">雕版凌厉刀钩 (diaoban_blade)</option>
+            </select>
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+            <input type="checkbox" id="chkXuanzhen" />
+            <span>启用悬针竖出锋（黑体/圆体建议关闭）</span>
+          </label>
+        </div>
+        <div id="proSliders"></div>
+      </details>
+    </div>
+
+    <div class="card">
+      <details>
+        <summary>
+          <span>底字派生与子集化 (Derive)</span>
+          <span style="font-size:11px;color:var(--ink-mute)">支持 TTF / OTF ▾</span>
+        </summary>
+        <div style="display:flex;flex-direction:column;gap:7px;">
+          <div>
+            <label class="field-label">本地底字路径 (.ttf / .otf)</label>
+            <input type="text" id="deriveBasePath" placeholder="例如: C:\Windows\Fonts\simsun.ttc 或 SourceHan.otf" />
+          </div>
+          <div>
+            <label class="field-label">子集文本（留空则保留全部底字）</label>
+            <input type="text" id="deriveText" placeholder="例如: 永明汉字造设计韵" />
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+            <div>
+              <label class="field-label">横向缩放 scale_x</label>
+              <input type="number" id="deriveScaleX" value="1.0" step="0.02" />
+            </div>
+            <div>
+              <label class="field-label">倾斜角 slant_deg</label>
+              <input type="number" id="deriveSlant" value="0" step="1" />
+            </div>
+          </div>
+          <button class="sm teal" id="btnRunDerive">派生并合并当前定制字</button>
+          <div id="deriveResult" style="font-size:11px;color:var(--teal);"></div>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- CENTER COLUMN: Glyph Bar, Interactive 米字格 Canvas & Live Specimen -->
+  <section class="col col-center">
+    <div class="glyph-strip-wrap">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <span style="font-size:12px;font-weight:700;color:var(--ink-soft);">字库字表 (<span id="glyphCount">0</span>)</span>
+        <div style="display:flex;gap:5px;align-items:center;">
+          <input type="text" id="newCharInput" maxlength="1" placeholder="输入汉字" style="width:68px;text-align:center;" />
+          <button class="sm primary" id="btnAddChar">+ 新建字</button>
+          <button class="sm" id="btnDeleteChar" title="删除当前字形" style="color:var(--accent);">删当前字</button>
+        </div>
+      </div>
+      <div class="glyph-pills" id="glyphPills"></div>
+    </div>
+
+    <div class="canvas-card">
+      <div class="canvas-toolbar">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <strong style="font-size:16px;" id="curCharTitle">永</strong>
+          <span style="font-size:11px;color:var(--ink-mute);" id="curCharMeta">U+6C38 · 6 笔画</span>
+          <span class="ver-pill" id="nodeStatsPill">0 节点</span>
+        </div>
+        <div style="display:flex;gap:5px;align-items:center;">
+          <button class="sm" id="btnUndo" title="撤销 (Ctrl+Z)">↶ 撤销</button>
+          <button class="sm" id="btnRedo" title="重做 (Ctrl+Y)">↷ 重做</button>
+          <button class="sm" id="btnToggleGrid">米字格</button>
+          <button class="sm" id="btnToggleHandles">控点</button>
+          <button class="sm primary" id="btnSaveGlyph">保存字形</button>
+        </div>
+      </div>
+
+      <div id="canvasQuickBar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:6px 8px;background:#faf7f0;border:1px solid var(--line);border-radius:8px;">
+        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+          <span style="font-size:11px;font-weight:700;color:var(--ink-soft);">快捷笔画</span>
+          <select id="selQuickStrokeType" style="width:94px;padding:3px 6px;font-size:12px;">
+            <option value="heng">横</option>
+            <option value="shu">竖</option>
+            <option value="pie">撇</option>
+            <option value="na">捺</option>
+            <option value="dian">点</option>
+            <option value="ti">提</option>
+            <option value="hengzhe">横折</option>
+            <option value="shuzhe">竖折</option>
+            <option value="shugou">竖钩</option>
+            <option value="henggou">横钩</option>
+            <option value="hengzhegou">横折钩</option>
+            <option value="shuwangou">竖弯钩</option>
+            <option value="xiegou">斜钩</option>
+          </select>
+          <button class="sm primary" id="btnQuickAddStroke">+ 加一笔</button>
+          <button class="sm" id="btnQuickDelStroke" style="color:var(--accent);" title="删除当前选中笔画/轮廓 (Delete)">删选中笔</button>
+        </div>
+        <button class="sm primary" id="btnQuickConvertSvg" style="display:none;background:var(--teal);border-color:var(--teal);">✦ 转为可拖动节点</button>
+      </div>
+
+      <div class="canvas-stage">
+        <svg id="editorSvg" viewBox="0 0 1000 1000">
+          <g id="layerGrid">
+            <line x1="500" y1="0" x2="500" y2="1000" stroke="#e6dfd3" stroke-width="2" stroke-dasharray="10 10" />
+            <line x1="0" y1="500" x2="1000" y2="500" stroke="#e6dfd3" stroke-width="2" stroke-dasharray="10 10" />
+            <line x1="0" y1="0" x2="1000" y2="1000" stroke="#f0eae0" stroke-width="1.5" stroke-dasharray="8 12" />
+            <line x1="1000" y1="0" x2="0" y2="1000" stroke="#f0eae0" stroke-width="1.5" stroke-dasharray="8 12" />
+            <rect id="faceFrameRect" x="60" y="60" width="880" height="880" fill="none" stroke="#e5b8ae" stroke-width="2" stroke-dasharray="8 8" />
+          </g>
+          <g id="layerGlyph">
+            <path id="glyphPath" d="" fill="#1e1c1a" fill-rule="nonzero" />
+          </g>
+          <g id="layerGuides"></g>
+          <g id="layerSkeleton"></g>
+          <g id="layerHandles"></g>
+        </svg>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ink-mute);">
+        <span>提示：拖动笔画/轮廓内部可整体自由移动，拖动彩色圆点改形；双击轮廓边加点，右键点删点；方向键微调，Delete 删选中笔。</span>
+        <span id="dragCoordHint"></span>
+      </div>
+    </div>
+
+    <div class="specimen-card">
+      <div class="card-title">
+        <span>实时排版字样预览 (60fps 矢量直出)</span>
+        <span style="font-weight:400;color:var(--ink-mute)">拖动参数无需编译即可看整句效果</span>
+      </div>
+      <div class="specimen-input-row">
+        <input type="text" id="specimenInput" value="永明汉字造设计韵" placeholder="输入任意汉字实时预览..." />
+        <button class="sm" id="btnRefreshSpec">刷新</button>
+      </div>
+      <div class="specimen-strip" id="specimenStrip"></div>
+    </div>
+  </section>
+
+  <!-- RIGHT COLUMN: L2 Stroke Editor, Templates & Image-to-Template Wizard -->
+  <section class="col col-right">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="strokes">笔画编辑</button>
+      <button class="tab-btn" data-tab="templates">模板同步</button>
+      <button class="tab-btn" data-tab="vision">识图提风</button>
+    </div>
+
+    <!-- TAB 1: Strokes -->
+    <div class="tab-pane active" id="pane-strokes">
+      <div class="card" id="svgModeNotice" style="display:none;background:var(--accent-soft);border-color:rgba(184,59,42,0.3);">
+        <div style="font-size:12px;margin-bottom:6px;">当前字形为高精度图片矢量化轮廓 (SVG 模式)。</div>
+        <button class="sm primary" id="btnConvertSvg">转为可拖动轮廓节点</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>笔画列表</span>
+          <div style="display:flex;gap:4px;">
+            <select id="selAddStrokeType" style="width:92px;padding:2px 4px;">
+              <option value="heng">横</option>
+              <option value="shu">竖</option>
+              <option value="pie">撇</option>
+              <option value="na">捺</option>
+              <option value="dian">点</option>
+              <option value="ti">提</option>
+              <option value="hengzhe">横折</option>
+              <option value="shuzhe">竖折</option>
+              <option value="shugou">竖钩</option>
+              <option value="henggou">横钩</option>
+              <option value="hengzhegou">横折钩</option>
+              <option value="shuwangou">竖弯钩</option>
+              <option value="xiegou">斜钩</option>
+            </select>
+            <button class="sm" id="btnAddStroke">+ 加笔</button>
+          </div>
+        </div>
+        <div id="strokeList" style="display:flex;flex-direction:column;gap:6px;max-height:290px;overflow-y:auto;"></div>
+      </div>
+
+      <div class="card" id="selectedStrokeCard" style="display:none;">
+        <div class="card-title">
+          <span id="selectedStrokeTitle">当前选中笔画精调</span>
+          <button class="sm" id="btnDeleteStroke" style="color:var(--accent);">删除</button>
+        </div>
+        <div id="polyEditHint" style="display:none;font-size:12px;color:var(--ink-soft);line-height:1.5;background:#faf7f0;padding:8px;border-radius:6px;border:1px solid var(--line);">
+          • 拖动<strong>彩色圆点</strong>单独改形<br/>
+          • 拖动<strong>轮廓内部/边线</strong>整体自由平移<br/>
+          • <strong>双击轮廓边</strong>插入新节点，<strong>右键节点</strong>删除节点
+        </div>
+        <div class="slider-row">
+          <div class="slider-head">
+            <span>局部粗细系数 (weight)</span>
+            <span class="slider-val" id="valStrokeWeight">1.00</span>
+          </div>
+          <input type="range" id="rngStrokeWeight" min="0.55" max="1.45" step="0.02" value="1.0" />
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+          <button class="sm" id="btnSaveAsTpl">存为笔画模板</button>
+          <button class="sm teal" id="btnSyncAllProject">一键同步整库同类笔画</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <details>
+          <summary>
+            <span>开发者 / Agent 原始 JSON (L3)</span>
+            <span style="font-size:11px;color:var(--ink-mute)">展开 ▾</span>
+          </summary>
+          <textarea id="rawJsonBox" rows="7" style="width:100%;font-family:monospace;font-size:11px;border:1px solid var(--line);border-radius:6px;padding:6px;"></textarea>
+          <button class="sm" id="btnApplyJson" style="margin-top:6px;">应用 JSON</button>
+        </details>
+      </div>
+    </div>
+
+    <!-- TAB 2: Templates -->
+    <div class="tab-pane" id="pane-templates">
+      <div class="card">
+        <div class="card-title">
+          <span>我的自定义模板</span>
+          <span style="font-size:11px;font-weight:400;color:var(--ink-mute)">相似缩放保持比例</span>
+        </div>
+        <div id="userTplList" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>内置 13 类标准笔画模板</span></div>
+        <div id="builtinTplList" style="display:flex;flex-direction:column;gap:6px;max-height:360px;overflow-y:auto;"></div>
+      </div>
+    </div>
+
+    <!-- TAB 3: Vision (Image-to-Style-Template & Trace Wizard) -->
+    <div class="tab-pane" id="pane-vision">
+      <div class="card">
+        <div class="card-title">
+          <span>步骤 1：上传或粘贴文字图片</span>
+          <span style="font-size:11px;font-weight:400;color:var(--ink-mute)">支持 Ctrl+V</span>
+        </div>
+        <div class="drop-zone" id="dropZone">
+          <div style="font-size:13px;font-weight:600;margin-bottom:3px;">点击选择、拖入图片，或直接按 Ctrl+V 粘贴</div>
+          <div style="font-size:11px;color:var(--ink-mute);">推荐白底黑字清晰截图（1~12 个汉字最佳）</div>
+          <input type="file" id="imgFileInput" accept="image/*" style="display:none;" />
+        </div>
+        <div class="img-preview-wrap" id="imgPreviewWrap" style="margin-top:8px;">
+          <img id="imgPreview" alt="预览图" />
+          <canvas id="boxOverlay"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>步骤 2A：精准提取字体风格模板</span></div>
+        <div style="font-size:11px;color:var(--ink-soft);margin-bottom:8px;">
+          自动矢量化轮廓并分析横竖粗细、端头家族、中宫收紧与横竖宽度曲线，生成可复用风格模板。
+        </div>
+        <button class="primary" id="btnExtractTemplate" style="width:100%;" disabled>提取并应用为当前字风模板</button>
+        <div id="visionMetricsBox" style="margin-top:8px;display:none;">
+          <div class="kv-grid" id="visionMetricsGrid"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>步骤 2B：高精度矢量化导入单字</span></div>
+        <div style="display:flex;flex-direction:column;gap:7px;">
+          <div>
+            <label class="field-label">图中依次对应的汉字</label>
+            <input type="text" id="traceCharsInput" placeholder="例如: 永字" />
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+            <div>
+              <label class="field-label">曲线拟合误差 (越小越精细)</label>
+              <input type="number" id="traceSimplify" value="1.5" step="0.2" min="0.6" max="5.0" />
+            </div>
+            <div>
+              <label class="field-label">平滑度 (0~0.5)</label>
+              <input type="number" id="traceSmooth" value="0.22" step="0.05" min="0.0" max="0.5" />
+            </div>
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin:2px 0 8px;cursor:pointer;">
+            <input type="checkbox" id="chkAutoConvertNodes" checked />
+            <span>导入后自动转为可拖动轮廓节点</span>
+          </label>
+          <button class="teal" id="btnTraceGlyphs" style="width:100%;" disabled>矢量化并导入字库</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Metadata Edit Modal -->
+<div class="modal-backdrop" id="metaModal">
+  <div class="modal-box">
+    <div style="font-size:15px;font-weight:700;">修改字体基本信息</div>
+    <div>
+      <label class="field-label">中文名称 (family_name_zh)</label>
+      <input type="text" id="inpMetaZh" />
+    </div>
+    <div>
+      <label class="field-label">英文名称 (family_name)</label>
+      <input type="text" id="inpMetaEn" />
+    </div>
+    <div>
+      <label class="field-label">字重样式名 (style_name)</label>
+      <input type="text" id="inpMetaStyle" />
+    </div>
+    <div>
+      <label class="field-label">设计师 / 机构 (designer)</label>
+      <input type="text" id="inpMetaDesigner" />
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+      <button id="btnCancelMeta">取消</button>
+      <button class="primary" id="btnSaveMeta">保存信息</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const STROKE_NAMES_ZH = {
+  heng: "横", shu: "竖", pie: "撇", na: "捺", dian: "点", ti: "提",
+  hengzhe: "横折", shuzhe: "竖折", shugou: "竖钩", henggou: "横钩",
+  hengzhegou: "横折钩", shuwangou: "竖弯钩", xiegou: "斜钩", polygon: "轮廓"
+};
+const HANDLE_COLORS = {
+  p0: "#1f6f6d", p1: "#b83b2a", p2: "#b83b2a",
+  c0: "#d97706", c1: "#d97706", c2: "#d97706",
+  hook: "#7c3aed", foot: "#7c3aed"
+};
+const HANDLE_LABELS = {
+  p0: "起", p1: "收", p2: "终", c0: "弧", c1: "弧1", c2: "弧2", hook: "钩", foot: "脚"
+};
+const PARAM_POINT_KEYS = ["p0", "c0", "c1", "c2", "p1", "p2", "hook", "foot"];
+const DEFAULT_STROKE_PRESETS = {
+  heng:       () => ({ type: "heng",       p0: [200, 500], p1: [800, 500], weight: 1.0 }),
+  shu:        () => ({ type: "shu",        p0: [500, 180], p1: [500, 820], weight: 1.0 }),
+  pie:        () => ({ type: "pie",        p0: [620, 220], c0: [490, 520], p1: [240, 820], weight: 0.95 }),
+  na:         () => ({ type: "na",         p0: [340, 260], c0: [520, 560], p1: [820, 820], weight: 1.0 }),
+  dian:       () => ({ type: "dian",       p0: [440, 260], p1: [560, 400], weight: 0.95 }),
+  ti:         () => ({ type: "ti",         p0: [220, 680], p1: [540, 520], weight: 0.92 }),
+  hengzhe:    () => ({ type: "hengzhe",    p0: [220, 240], p1: [760, 240], p2: [760, 780], weight: 1.0 }),
+  shuzhe:     () => ({ type: "shuzhe",     p0: [260, 240], p1: [260, 760], p2: [780, 760], weight: 1.0 }),
+  shugou:     () => ({ type: "shugou",     p0: [520, 180], p1: [520, 820], hook: [380, 730], weight: 1.0 }),
+  henggou:    () => ({ type: "henggou",    p0: [220, 320], p1: [780, 320], hook: [660, 460], weight: 0.96 }),
+  hengzhegou: () => ({ type: "hengzhegou", p0: [240, 240], p1: [760, 240], p2: [760, 800], hook: [610, 720], weight: 1.0 }),
+  shuwangou:  () => ({ type: "shuwangou",  p0: [280, 220], p1: [280, 780], p2: [780, 780], hook: [800, 620], weight: 1.0 }),
+  xiegou:     () => ({ type: "xiegou",     p0: [380, 160], c0: [500, 540], p1: [780, 830], hook: [840, 680], weight: 1.0 })
+};
+
+const PRO_SLIDER_DEFS = [
+  { key: "h_weight", label: "横画粗细 (UPM)", min: 18, max: 130, step: 1 },
+  { key: "v_weight", label: "竖画粗细 (UPM)", min: 28, max: 145, step: 1 },
+  { key: "serif_size", label: "三角衬线大小", min: 0, max: 95, step: 1 },
+  { key: "stroke_press", label: "起笔顿按幅度", min: 0, max: 0.8, step: 0.02 },
+  { key: "h_arch", label: "横画自然拱势", min: 0, max: 0.5, step: 0.02 },
+  { key: "v_bow", label: "竖画微弓背", min: 0, max: 0.4, step: 0.02 },
+  { key: "waist_thinning", label: "中段提按收腰", min: 0, max: 0.3, step: 0.01 },
+  { key: "tilt_deg", label: "横画上扬角度 (°)", min: -3, max: 7, step: 0.2 },
+  { key: "slant_deg", label: "整体斜体 (°)", min: -12, max: 12, step: 0.5 },
+  { key: "face_ratio", label: "字面率", min: 0.72, max: 0.96, step: 0.01 },
+  { key: "aspect_ratio", label: "字身修长比", min: 0.85, max: 1.15, step: 0.01 },
+  { key: "center_tightness", label: "中宫收紧度", min: -0.18, max: 0.24, step: 0.01 },
+  { key: "center_of_gravity", label: "重心偏移", min: -0.06, max: 0.06, step: 0.005 },
+  { key: "shoulder_outset", label: "折肩外扩比例", min: 0, max: 0.6, step: 0.02 },
+  { key: "corner_radius", label: "端点圆润度", min: 0, max: 0.5, step: 0.02 },
+  { key: "tracking", label: "字距微调", min: -80, max: 120, step: 2 }
+];
+
+let state = {
+  metadata: {},
+  style: {},
+  style_template: null,
+  presets: {},
+  glyphs: [],
+  currentChar: "永",
+  currentGlyph: null,
+  selectedStroke: -1,
+  showGrid: true,
+  showHandles: true,
+  undoStack: [],
+  redoStack: [],
+  uploadedBase64: null,
+  previewSeq: 0,
+  styleTimer: null,
+  specTimer: null
+};
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove("show"), 2400);
+}
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, opts);
+  const data = await res.json();
+  if (!data.ok) throw new Error(data.error || "请求失败");
+  return data;
+}
+
+function switchTab(tabName) {
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabName));
+  document.querySelectorAll(".tab-pane").forEach(p => p.classList.toggle("active", p.id === "pane-" + tabName));
+}
+document.querySelectorAll(".tab-btn").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+
+// --- Build sliders ONCE (never destroy DOM during drag!) ---
+function initSlidersOnce() {
+  const macroBox = document.getElementById("macroSliders");
+  const macros = [
+    { id: "macroWeight", label: "整体字重", min: 45, max: 135, step: 1, unit: "" },
+    { id: "macroContrast", label: "横竖粗细对比", min: 1.0, max: 3.4, step: 0.05, unit: "×" },
+    { id: "macroSerif", label: "衬线与顿笔感", min: 0, max: 90, step: 1, unit: "" },
+    { id: "macroFace", label: "字面饱满度", min: 0.74, max: 0.95, step: 0.01, unit: "" }
+  ];
+  macroBox.innerHTML = macros.map(m => `
+    <div class="slider-row">
+      <div class="slider-head">
+        <span>${m.label}</span>
+        <span class="slider-val" id="${m.id}_val">-</span>
+      </div>
+      <input type="range" id="${m.id}" min="${m.min}" max="${m.max}" step="${m.step}" />
+    </div>
+  `).join("");
+
+  document.getElementById("macroWeight").addEventListener("input", e => {
+    const v = parseFloat(e.target.value);
+    const ratio = Math.max(0.28, (state.style.h_weight || 40) / Math.max(1, state.style.v_weight || 96));
+    const h = Math.max(18, Math.round(v * ratio));
+    document.getElementById("macroWeight_val").textContent = Math.round(v);
+    queueStyleUpdate({ v_weight: v, h_weight: h });
+  });
+  document.getElementById("macroContrast").addEventListener("input", e => {
+    const c = parseFloat(e.target.value);
+    const v = state.style.v_weight || 90;
+    const h = Math.max(18, Math.min(130, Math.round(v / c)));
+    document.getElementById("macroContrast_val").textContent = c.toFixed(2) + "×";
+    queueStyleUpdate({ h_weight: h });
+  });
+  document.getElementById("macroSerif").addEventListener("input", e => {
+    const s = parseFloat(e.target.value);
+    const press = +(Math.min(0.75, s / 130)).toFixed(2);
+    document.getElementById("macroSerif_val").textContent = Math.round(s);
+    queueStyleUpdate({ serif_size: s, stroke_press: press });
+  });
+  document.getElementById("macroFace").addEventListener("input", e => {
+    const f = parseFloat(e.target.value);
+    document.getElementById("macroFace_val").textContent = Math.round(f * 100) + "%";
+    queueStyleUpdate({ face_ratio: f });
+  });
+
+  const proBox = document.getElementById("proSliders");
+  proBox.innerHTML = PRO_SLIDER_DEFS.map(d => `
+    <div class="slider-row">
+      <div class="slider-head">
+        <span>${d.label}</span>
+        <span class="slider-val" id="pro_${d.key}_val">-</span>
+      </div>
+      <input type="range" id="pro_${d.key}" min="${d.min}" max="${d.max}" step="${d.step}" />
+    </div>
+  `).join("");
+
+  PRO_SLIDER_DEFS.forEach(d => {
+    const inp = document.getElementById("pro_" + d.key);
+    inp.addEventListener("input", e => {
+      const val = parseFloat(e.target.value);
+      document.getElementById("pro_" + d.key + "_val").textContent = val;
+      queueStyleUpdate({ [d.key]: val });
+    });
+  });
+
+  document.getElementById("selTerminal").addEventListener("change", e => queueStyleUpdate({ terminal_family: e.target.value }, true));
+  document.getElementById("selCorner").addEventListener("change", e => queueStyleUpdate({ corner_family: e.target.value }, true));
+  document.getElementById("selHook").addEventListener("change", e => queueStyleUpdate({ hook_style: e.target.value }, true));
+  document.getElementById("chkXuanzhen").addEventListener("change", e => queueStyleUpdate({ xuanzhen_enabled: e.target.checked }, true));
+}
+
+function syncControlsFromStyle() {
+  const s = state.style;
+  if (!s) return;
+  const vw = s.v_weight ?? 90;
+  const hw = s.h_weight ?? 42;
+  const setIfIdle = (id, val, txt) => {
+    const el = document.getElementById(id);
+    if (el && document.activeElement !== el) el.value = val;
+    const vEl = document.getElementById(id + "_val");
+    if (vEl) vEl.textContent = txt;
+  };
+  setIfIdle("macroWeight", vw, Math.round(vw));
+  const c = vw / Math.max(1, hw);
+  setIfIdle("macroContrast", Math.min(3.4, Math.max(1.0, c)).toFixed(2), c.toFixed(2) + "×");
+  setIfIdle("macroSerif", s.serif_size ?? 0, Math.round(s.serif_size ?? 0));
+  setIfIdle("macroFace", s.face_ratio ?? 0.88, Math.round((s.face_ratio ?? 0.88) * 100) + "%");
+
+  PRO_SLIDER_DEFS.forEach(d => {
+    if (s[d.key] !== undefined) setIfIdle("pro_" + d.key, s[d.key], s[d.key]);
+  });
+  if (s.terminal_family) document.getElementById("selTerminal").value = s.terminal_family;
+  if (s.corner_family) document.getElementById("selCorner").value = s.corner_family;
+  if (s.hook_style) document.getElementById("selHook").value = s.hook_style;
+  document.getElementById("chkXuanzhen").checked = !!s.xuanzhen_enabled;
+
+  // Update face_ratio frame rect on canvas
+  const fr = s.face_ratio || 0.88;
+  const inset = (1 - fr) * 500;
+  const rect = document.getElementById("faceFrameRect");
+  rect.setAttribute("x", inset.toFixed(1));
+  rect.setAttribute("y", inset.toFixed(1));
+  rect.setAttribute("width", (fr * 1000).toFixed(1));
+  rect.setAttribute("height", (fr * 1000).toFixed(1));
+
+  document.querySelectorAll(".preset-card").forEach(c => {
+    c.classList.toggle("active", c.dataset.preset === s.preset);
+  });
+
+  // Template banner
+  const banner = document.getElementById("tplBanner");
+  if (state.style_template) {
+    banner.classList.add("show");
+    const profKeys = Object.keys(state.style_template.width_profiles || {}).join(" / ") || "基础特征";
+    document.getElementById("tplBannerDesc").textContent =
+      `已提取特征曲线：${profKeys} · 端头：${s.terminal_family}`;
+  } else {
+    banner.classList.remove("show");
+  }
+}
+
+let pendingStylePatch = {};
+function queueStyleUpdate(patch, immediate = false) {
+  Object.assign(state.style, patch);
+  Object.assign(pendingStylePatch, patch);
+  clearTimeout(state.styleTimer);
+  const run = async () => {
+    const payload = { ...pendingStylePatch };
+    pendingStylePatch = {};
+    try {
+      const res = await api("/api/style", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      state.style = res.style;
+      syncControlsFromStyle();
+      await refreshCurrentGlyphPreview();
+      renderHandlesLayer();
+      scheduleSpecimenRefresh();
+    } catch (err) { toast("样式更新失败: " + err.message); }
+  };
+  if (immediate) run();
+  else state.styleTimer = setTimeout(run, 45);
+}
+
+// --- Load project ---
+async function loadProject(keepChar = true) {
+  const data = await api("/api/project");
+  state.metadata = data.metadata;
+  state.style = data.style;
+  state.style_template = data.style_template || null;
+  state.presets = data.presets;
+  state.glyphs = data.glyphs;
+
+  document.getElementById("versionPill").textContent = "v" + (data.version || "1.0.0");
+  document.getElementById("metaNameZh").textContent = state.metadata.family_name_zh || "汉造字";
+  document.getElementById("metaNameEn").textContent = state.metadata.family_name || "HanFont";
+  document.getElementById("glyphCount").textContent = state.glyphs.length;
+
+  renderPresets();
+  renderGlyphPills();
+  syncControlsFromStyle();
+
+  const targetChar = (keepChar && state.glyphs.some(g => g.char === state.currentChar))
+    ? state.currentChar
+    : (state.glyphs.find(g => g.char === "永")?.char || state.glyphs[0]?.char || "永");
+  if (targetChar) await selectGlyph(targetChar);
+  await refreshSpecimen();
+  await loadTemplatesUI();
+}
+
+function renderPresets() {
+  const grid = document.getElementById("presetGrid");
+  if (grid.childElementCount > 0) {
+    syncControlsFromStyle();
+    return;
+  }
+  grid.innerHTML = Object.entries(state.presets).map(([key, info]) => `
+    <button class="preset-card" data-preset="${key}">
+      <span class="preset-name">${info.label_zh}</span>
+      <span class="preset-tag">${info.tagline || ""}</span>
+    </button>
+  `).join("");
+  grid.querySelectorAll(".preset-card").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      try {
+        const res = await api("/api/style", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ preset: btn.dataset.preset })
+        });
+        state.style = res.style;
+        syncControlsFromStyle();
+        await refreshCurrentGlyphPreview();
+        await refreshSpecimen();
+        toast("已切换为「" + state.presets[btn.dataset.preset].label_zh + "」");
+      } catch (err) { toast(err.message); }
+    });
+  });
+}
+
+function renderGlyphPills() {
+  const box = document.getElementById("glyphPills");
+  box.innerHTML = state.glyphs
+    .filter(g => g.char !== " ")
+    .map(g => `<button class="glyph-pill ${g.char === state.currentChar ? "active" : ""}" data-ch="${g.char}">${g.char}</button>`)
+    .join("");
+  box.querySelectorAll(".glyph-pill").forEach(b => {
+    b.addEventListener("click", () => selectGlyph(b.dataset.ch));
+  });
+}
+
+async function selectGlyph(ch) {
+  state.currentChar = ch;
+  state.selectedStroke = -1;
+  state.undoStack = [];
+  state.redoStack = [];
+  const res = await api("/api/glyph?char=" + encodeURIComponent(ch));
+  state.currentGlyph = res.glyph;
+  document.getElementById("curCharTitle").textContent = ch;
+  document.getElementById("curCharMeta").textContent =
+    `${res.glyph.unicode} · ${res.glyph.mode === "svg" ? "SVG轮廓" : res.glyph.strokes.length + " 笔画"}`;
+  updateNodePill(res.node_stats);
+  document.getElementById("glyphPath").setAttribute("d", res.svg_path || "");
+  const isSvgMode = res.glyph.mode === "svg";
+  document.getElementById("svgModeNotice").style.display = isSvgMode ? "block" : "none";
+  const quickConv = document.getElementById("btnQuickConvertSvg");
+  if (quickConv) quickConv.style.display = isSvgMode ? "inline-flex" : "none";
+  document.getElementById("rawJsonBox").value = JSON.stringify(res.glyph.strokes || [], null, 2);
+
+  if (res.glyph.mode === "strokes" && Array.isArray(res.glyph.strokes) && res.glyph.strokes.some(s => s.type === "polygon")) {
+    state.selectedStroke = 0;
+  }
+  document.querySelectorAll(".glyph-pill").forEach(p => p.classList.toggle("active", p.dataset.ch === ch));
+  renderStrokeList();
+  renderHandlesLayer();
+}
+
+function updateNodePill(stats) {
+  const pill = document.getElementById("nodeStatsPill");
+  if (!stats) { pill.textContent = "矢量轮廓"; return; }
+  pill.textContent = `${stats.contours} 轮廓 · ${stats.total_nodes} 节点`;
+}
+
+async function refreshCurrentGlyphPreview() {
+  const g = state.currentGlyph;
+  if (!g) return;
+  if (g.mode === "svg") {
+    const res = await api("/api/glyph?char=" + encodeURIComponent(g.char));
+    document.getElementById("glyphPath").setAttribute("d", res.svg_path || "");
+    return;
+  }
+  const seq = ++state.previewSeq;
+  try {
+    const res = await api("/api/preview-strokes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ strokes: g.strokes, advance_width: g.advance_width })
+    });
+    if (seq !== state.previewSeq) return; // drop stale out-of-order response
+    document.getElementById("glyphPath").setAttribute("d", res.svg_path || "");
+    updateNodePill(res.node_stats);
+  } catch (e) {}
+}
+
+function pushUndo() {
+  if (!state.currentGlyph || state.currentGlyph.mode !== "strokes") return;
+  state.undoStack.push(JSON.stringify(state.currentGlyph.strokes));
+  if (state.undoStack.length > 40) state.undoStack.shift();
+  state.redoStack = [];
+}
+
+function doUndo() {
+  if (!state.undoStack.length || !state.currentGlyph) return;
+  state.redoStack.push(JSON.stringify(state.currentGlyph.strokes));
+  state.currentGlyph.strokes = JSON.parse(state.undoStack.pop());
+  renderStrokeList();
+  renderHandlesLayer();
+  refreshCurrentGlyphPreview();
+}
+function doRedo() {
+  if (!state.redoStack.length || !state.currentGlyph) return;
+  state.undoStack.push(JSON.stringify(state.currentGlyph.strokes));
+  state.currentGlyph.strokes = JSON.parse(state.redoStack.pop());
+  renderStrokeList();
+  renderHandlesLayer();
+  refreshCurrentGlyphPreview();
+}
+
+// --- Exact forward & inverse style transform (mirrors hanfont/strokes.py transform_point_design) ---
+function transformPointDesign(pt, style, advanceWidth = 1000) {
+  const st = style || {};
+  const cx = advanceWidth * 0.5;
+  const cy = 500.0;
+  let dx = pt[0] - cx;
+  let dy = pt[1] - cy;
+
+  const ct = Number(st.center_tightness || 0);
+  if (Math.abs(ct) > 1e-4) {
+    const rNorm = Math.min(1.0, Math.hypot(dx / Math.max(1.0, cx), dy / 500.0));
+    const pull = 1.0 - ct * 0.38 * (1.0 - 0.55 * rNorm * rNorm);
+    dx *= pull;
+    dy *= pull;
+  }
+
+  const ar = Math.max(0.75, Math.min(1.30, Number(st.aspect_ratio || 1.0)));
+  const face = Number(st.face_ratio || 0.88);
+  const sx = face / Math.sqrt(ar);
+  const sy = face * Math.sqrt(ar);
+  let x = cx + dx * sx;
+  let y = cy + dy * sy;
+
+  const cog = Number(st.center_of_gravity || 0);
+  if (Math.abs(cog) > 1e-4) {
+    const yNorm = Math.max(-1.0, Math.min(1.0, (y - cy) / 420.0));
+    const env = Math.max(0.25, 1.0 - 0.65 * yNorm * yNorm);
+    y -= cog * 1000.0 * env;
+  }
+
+  const slant = Number(st.slant_deg || 0);
+  if (Math.abs(slant) > 1e-4) {
+    x += (cy - y) * Math.tan((slant * Math.PI) / 180.0);
+  }
+  return [x, y];
+}
+
+function inverseTransformPointDesign(screenPt, style, advanceWidth = 1000) {
+  let guess = [screenPt[0], screenPt[1]];
+  for (let i = 0; i < 8; i++) {
+    const mapped = transformPointDesign(guess, style, advanceWidth);
+    const ex = screenPt[0] - mapped[0];
+    const ey = screenPt[1] - mapped[1];
+    guess = [guess[0] + ex, guess[1] + ey];
+    if (Math.hypot(ex, ey) < 0.05) break;
+  }
+  return [
+    Math.round(Math.max(10, Math.min(990, guess[0])) * 10) / 10,
+    Math.round(Math.max(10, Math.min(990, guess[1])) * 10) / 10
+  ];
+}
+
+// --- Layered SVG Skeleton & Handle Rendering (parametric strokes + polygon outlines) ---
+function syncQuickBarState() {
+  const g = state.currentGlyph;
+  const delBtn = document.getElementById("btnQuickDelStroke");
+  if (delBtn) {
+    const canDel = !!(g && g.mode === "strokes" && state.selectedStroke >= 0 && state.selectedStroke < g.strokes.length);
+    delBtn.disabled = !canDel;
+    delBtn.style.opacity = canDel ? "1" : "0.45";
+  }
+}
+
+function renderHandlesLayer() {
+  const skelLayer = document.getElementById("layerSkeleton");
+  const handLayer = document.getElementById("layerHandles");
+  skelLayer.innerHTML = "";
+  handLayer.innerHTML = "";
+
+  const btnToggle = document.getElementById("btnToggleHandles");
+  if (btnToggle) btnToggle.classList.toggle("primary", state.showHandles);
+  syncQuickBarState();
+
+  const g = state.currentGlyph;
+  if (!g || g.mode !== "strokes" || !state.showHandles) return;
+  const ns = "http://www.w3.org/2000/svg";
+  const adv = g.advance_width || 1000;
+
+  g.strokes.forEach((st, idx) => {
+    const isSel = idx === state.selectedStroke;
+
+    // --- Polygon outline editing (from vectorized image / manual outline) ---
+    if (st.type === "polygon" && Array.isArray(st.points) && st.points.length >= 3) {
+      const dispPts = st.points.map(p => transformPointDesign(p, state.style, adv));
+      const ptsAttr = dispPts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+
+      const poly = document.createElementNS(ns, "polygon");
+      poly.setAttribute("points", ptsAttr);
+      poly.setAttribute("fill", isSel ? "rgba(184,59,42,0.08)" : "rgba(31,111,109,0.03)");
+      poly.setAttribute("stroke", isSel ? "#b83b2a" : "rgba(31,111,109,0.65)");
+      poly.setAttribute("stroke-width", isSel ? "4.5" : "3");
+      poly.setAttribute("stroke-dasharray", isSel ? "none" : "8 6");
+      poly.style.cursor = "move";
+      // Dragging anywhere inside the polygon or along its edge moves the ENTIRE contour freely!
+      poly.addEventListener("pointerdown", e => {
+        if (e.button === 2) return;
+        startWholeStrokeDrag(e, idx);
+      });
+      // Double-click polygon edge to insert a new vertex
+      poly.addEventListener("dblclick", e => {
+        e.preventDefault();
+        e.stopPropagation();
+        state.selectedStroke = idx;
+        const clickPt = svgPointFromEvent(e);
+        const curDisp = st.points.map(p => transformPointDesign(p, state.style, adv));
+        let bestSeg = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < curDisp.length; i++) {
+          const a = curDisp[i];
+          const b = curDisp[(i + 1) % curDisp.length];
+          const dx = b[0] - a[0], dy = b[1] - a[1];
+          const len2 = dx * dx + dy * dy || 1;
+          const t = Math.max(0, Math.min(1, ((clickPt[0] - a[0]) * dx + (clickPt[1] - a[1]) * dy) / len2));
+          const px = a[0] + t * dx, py = a[1] + t * dy;
+          const d = Math.hypot(clickPt[0] - px, clickPt[1] - py);
+          if (d < bestDist) { bestDist = d; bestSeg = i; }
+        }
+        pushUndo();
+        const rawNew = inverseTransformPointDesign(clickPt, state.style, adv);
+        st.points.splice(bestSeg + 1, 0, rawNew);
+        document.getElementById("rawJsonBox").value = JSON.stringify(state.currentGlyph.strokes, null, 2);
+        renderStrokeList();
+        renderHandlesLayer();
+        refreshCurrentGlyphPreview();
+        toast("已在轮廓边上插入新节点");
+      });
+      skelLayer.appendChild(poly);
+
+      // Render draggable vertices with generous invisible hit area so grabbing NEVER misses
+      dispPts.forEach((dp, ptIdx) => {
+        const hit = document.createElementNS(ns, "circle");
+        hit.setAttribute("cx", dp[0].toFixed(1));
+        hit.setAttribute("cy", dp[1].toFixed(1));
+        hit.setAttribute("r", isSel ? "15" : "11");
+        hit.setAttribute("fill", "transparent");
+        hit.classList.add("handle-circle");
+
+        const vis = document.createElementNS(ns, "circle");
+        vis.setAttribute("cx", dp[0].toFixed(1));
+        vis.setAttribute("cy", dp[1].toFixed(1));
+        vis.setAttribute("r", isSel ? "11.5" : "6.5");
+        vis.setAttribute("fill", isSel ? (ptIdx === 0 ? "#1f6f6d" : "#b83b2a") : "rgba(31,111,109,0.65)");
+        vis.setAttribute("stroke", "#fff");
+        vis.setAttribute("stroke-width", isSel ? "3" : "1.8");
+        vis.style.pointerEvents = "none";
+
+        hit.addEventListener("pointerdown", e => {
+          if (e.button === 2) return;
+          if (e.altKey && st.points.length > 3) {
+            e.preventDefault();
+            e.stopPropagation();
+            state.selectedStroke = idx;
+            pushUndo();
+            st.points.splice(ptIdx, 1);
+            document.getElementById("rawJsonBox").value = JSON.stringify(state.currentGlyph.strokes, null, 2);
+            renderStrokeList();
+            renderHandlesLayer();
+            refreshCurrentGlyphPreview();
+            toast("已删除轮廓节点");
+            return;
+          }
+          startPolygonPointDrag(e, idx, ptIdx, hit, vis, poly);
+        });
+        hit.addEventListener("contextmenu", e => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (st.points.length <= 3) return;
+          state.selectedStroke = idx;
+          pushUndo();
+          st.points.splice(ptIdx, 1);
+          document.getElementById("rawJsonBox").value = JSON.stringify(state.currentGlyph.strokes, null, 2);
+          renderStrokeList();
+          renderHandlesLayer();
+          refreshCurrentGlyphPreview();
+          toast("已删除轮廓节点");
+        });
+        handLayer.appendChild(vis);
+        handLayer.appendChild(hit);
+      });
+      return;
+    }
+
+    // --- Parametric skeleton strokes ---
+    const pts = [];
+    for (const k of PARAM_POINT_KEYS) {
+      if (Array.isArray(st[k]) && st[k].length === 2) pts.push(st[k]);
+    }
+    if (pts.length >= 2) {
+      const ptsStr = pts.map(p => p.join(",")).join(" ");
+      // Visible skeleton line
+      const poly = document.createElementNS(ns, "polyline");
+      poly.setAttribute("points", ptsStr);
+      poly.setAttribute("fill", "none");
+      poly.setAttribute("stroke", isSel ? "#b83b2a" : "rgba(31,111,109,0.38)");
+      poly.setAttribute("stroke-width", isSel ? "5.5" : "3.5");
+      poly.setAttribute("stroke-dasharray", isSel ? "none" : "8 6");
+      poly.style.pointerEvents = "none";
+      skelLayer.appendChild(poly);
+
+      // Wide transparent hit-path for effortless whole-stroke free dragging!
+      const hitLine = document.createElementNS(ns, "polyline");
+      hitLine.setAttribute("points", ptsStr);
+      hitLine.setAttribute("fill", "none");
+      hitLine.setAttribute("stroke", "transparent");
+      hitLine.setAttribute("stroke-width", "40");
+      hitLine.setAttribute("stroke-linecap", "round");
+      hitLine.setAttribute("stroke-linejoin", "round");
+      hitLine.style.cursor = "move";
+      hitLine.addEventListener("pointerdown", e => {
+        if (e.button === 2) return;
+        startWholeStrokeDrag(e, idx);
+      });
+      skelLayer.appendChild(hitLine);
+    }
+
+    // Draggable handles (full handles for selected stroke, compact p0/p1 dots for unselected)
+    const keys = isSel ? PARAM_POINT_KEYS : ["p0"];
+    keys.forEach(k => {
+      const v = st[k];
+      if (!Array.isArray(v) || v.length !== 2) return;
+      const vis = document.createElementNS(ns, "circle");
+      vis.setAttribute("cx", v[0]);
+      vis.setAttribute("cy", v[1]);
+      vis.setAttribute("r", isSel ? 15 : 9);
+      vis.setAttribute("fill", isSel ? (HANDLE_COLORS[k] || "#b83b2a") : "rgba(31,111,109,0.55)");
+      vis.setAttribute("stroke", "#fff");
+      vis.setAttribute("stroke-width", isSel ? "3.5" : "2");
+      vis.style.pointerEvents = "none";
+
+      const hit = document.createElementNS(ns, "circle");
+      hit.setAttribute("cx", v[0]);
+      hit.setAttribute("cy", v[1]);
+      hit.setAttribute("r", isSel ? 24 : 16);
+      hit.setAttribute("fill", "transparent");
+      hit.classList.add("handle-circle");
+      hit.addEventListener("pointerdown", e => startHandleDrag(e, idx, k, hit, vis));
+
+      handLayer.appendChild(vis);
+      handLayer.appendChild(hit);
+
+      if (isSel) {
+        const lbl = document.createElementNS(ns, "text");
+        lbl.setAttribute("x", v[0]);
+        lbl.setAttribute("y", v[1] - 20);
+        lbl.setAttribute("text-anchor", "middle");
+        lbl.setAttribute("font-size", "22");
+        lbl.setAttribute("font-weight", "700");
+        lbl.setAttribute("fill", HANDLE_COLORS[k] || "#1e1c1a");
+        lbl.style.pointerEvents = "none";
+        lbl.textContent = HANDLE_LABELS[k] || k;
+        handLayer.appendChild(lbl);
+      }
+    });
+  });
+}
+
+function svgPointFromEvent(e) {
+  const svg = document.getElementById("editorSvg");
+  const rect = svg.getBoundingClientRect();
+  return [
+    Math.round(((e.clientX - rect.left) / rect.width) * 1000),
+    Math.round(((e.clientY - rect.top) / rect.height) * 1000)
+  ];
+}
+
+// --- Whole-Stroke / Whole-Contour Free Move ---
+function startWholeStrokeDrag(e, strokeIdx) {
+  e.preventDefault();
+  e.stopPropagation();
+  const selectionChanged = state.selectedStroke !== strokeIdx;
+  if (selectionChanged) {
+    state.selectedStroke = strokeIdx;
+    renderStrokeList();
+  }
+  const st = state.currentGlyph && state.currentGlyph.strokes[strokeIdx];
+  if (!st) return;
+
+  const startSvg = svgPointFromEvent(e);
+  const adv = (state.currentGlyph && state.currentGlyph.advance_width) || 1000;
+  const origSnapshot = JSON.parse(JSON.stringify(st));
+  let moved = false;
+  let lastFetch = 0;
+
+  try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+
+  const onMove = ev => {
+    const curSvg = svgPointFromEvent(ev);
+    const dx = curSvg[0] - startSvg[0];
+    const dy = curSvg[1] - startSvg[1];
+    if (!moved && Math.hypot(dx, dy) < 3) return;
+    if (!moved) {
+      moved = true;
+      pushUndo();
+    }
+
+    if (st.type === "polygon" && Array.isArray(origSnapshot.points)) {
+      st.points = origSnapshot.points.map(p => {
+        const dp = transformPointDesign(p, state.style, adv);
+        return inverseTransformPointDesign(
+          [Math.max(10, Math.min(990, dp[0] + dx)), Math.max(10, Math.min(990, dp[1] + dy))],
+          state.style,
+          adv
+        );
+      });
+    } else {
+      for (const k of PARAM_POINT_KEYS) {
+        if (Array.isArray(origSnapshot[k]) && origSnapshot[k].length === 2) {
+          st[k] = [
+            Math.max(15, Math.min(985, Math.round(origSnapshot[k][0] + dx))),
+            Math.max(15, Math.min(985, Math.round(origSnapshot[k][1] + dy)))
+          ];
+        }
+      }
+    }
+    document.getElementById("dragCoordHint").textContent = `整体移动 #${strokeIdx + 1}: Δ(${dx >= 0 ? "+" : ""}${dx}, ${dy >= 0 ? "+" : ""}${dy})`;
+    renderHandlesLayer();
+    const now = performance.now();
+    if (now - lastFetch > 32) {
+      lastFetch = now;
+      refreshCurrentGlyphPreview();
+    }
+  };
+
+  const onUp = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onUp);
+    document.getElementById("dragCoordHint").textContent = "";
+    if (moved) {
+      document.getElementById("rawJsonBox").value = JSON.stringify(state.currentGlyph.strokes, null, 2);
+      refreshCurrentGlyphPreview();
+      renderHandlesLayer();
+    } else if (selectionChanged) {
+      renderHandlesLayer();
+    }
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onUp);
+}
+
+function startPolygonPointDrag(e, strokeIdx, ptIdx, hitEl, visEl, polyEl) {
+  e.preventDefault();
+  e.stopPropagation();
+  if (state.selectedStroke !== strokeIdx) {
+    state.selectedStroke = strokeIdx;
+    renderStrokeList();
+  }
+  pushUndo();
+  const adv = (state.currentGlyph && state.currentGlyph.advance_width) || 1000;
+  try { hitEl.setPointerCapture(e.pointerId); } catch (_) {}
+  let lastFetch = 0;
+
+  const onMove = ev => {
+    const [sx, sy] = svgPointFromEvent(ev);
+    const clampedX = Math.max(10, Math.min(990, sx));
+    const clampedY = Math.max(10, Math.min(990, sy));
+    const rawPt = inverseTransformPointDesign([clampedX, clampedY], state.style, adv);
+    state.currentGlyph.strokes[strokeIdx].points[ptIdx] = rawPt;
+    hitEl.setAttribute("cx", clampedX);
+    hitEl.setAttribute("cy", clampedY);
+    if (visEl) {
+      visEl.setAttribute("cx", clampedX);
+      visEl.setAttribute("cy", clampedY);
+    }
+    if (polyEl) {
+      const dispPts = state.currentGlyph.strokes[strokeIdx].points.map(p => transformPointDesign(p, state.style, adv));
+      polyEl.setAttribute("points", dispPts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" "));
+    }
+    document.getElementById("dragCoordHint").textContent = `轮廓 #${strokeIdx + 1} · 节点 #${ptIdx + 1}: (${Math.round(rawPt[0])}, ${Math.round(rawPt[1])})`;
+    const now = performance.now();
+    if (now - lastFetch > 32) {
+      lastFetch = now;
+      refreshCurrentGlyphPreview();
+    }
+  };
+  const onUp = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onUp);
+    document.getElementById("dragCoordHint").textContent = "";
+    document.getElementById("rawJsonBox").value = JSON.stringify(state.currentGlyph.strokes, null, 2);
+    renderHandlesLayer();
+    refreshCurrentGlyphPreview();
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onUp);
+}
+
+function startHandleDrag(e, strokeIdx, key, hitEl, visEl) {
+  e.preventDefault();
+  e.stopPropagation();
+  if (state.selectedStroke !== strokeIdx) {
+    state.selectedStroke = strokeIdx;
+    renderStrokeList();
+  }
+  pushUndo();
+  try { hitEl.setPointerCapture(e.pointerId); } catch (_) {}
+  let lastFetch = 0;
+
+  const onMove = ev => {
+    const [x, y] = svgPointFromEvent(ev);
+    const cx = Math.max(15, Math.min(985, x));
+    const cy = Math.max(15, Math.min(985, y));
+    state.currentGlyph.strokes[strokeIdx][key] = [cx, cy];
+    hitEl.setAttribute("cx", cx);
+    hitEl.setAttribute("cy", cy);
+    if (visEl) {
+      visEl.setAttribute("cx", cx);
+      visEl.setAttribute("cy", cy);
+    }
+    document.getElementById("dragCoordHint").textContent = `${HANDLE_LABELS[key] || key}: (${cx}, ${cy})`;
+    const now = performance.now();
+    if (now - lastFetch > 32) {
+      lastFetch = now;
+      refreshCurrentGlyphPreview();
+    }
+  };
+  const onUp = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onUp);
+    document.getElementById("dragCoordHint").textContent = "";
+    document.getElementById("rawJsonBox").value = JSON.stringify(state.currentGlyph.strokes, null, 2);
+    renderHandlesLayer();
+    refreshCurrentGlyphPreview();
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onUp);
+}
+
+// --- Stroke List ---
+function renderStrokeList() {
+  const box = document.getElementById("strokeList");
+  const g = state.currentGlyph;
+  const selCard = document.getElementById("selectedStrokeCard");
+  if (!g || g.mode !== "strokes") {
+    box.innerHTML = `<div style="font-size:12px;color:var(--ink-mute);">非参数笔画模式</div>`;
+    selCard.style.display = "none";
+    return;
+  }
+  box.innerHTML = g.strokes.map((st, idx) => {
+    const nm = STROKE_NAMES_ZH[st.type] || st.type;
+    const meta = st.type === "polygon"
+      ? `${(st.points || []).length} 节点`
+      : `粗细 ${(st.weight ?? 1.0).toFixed(2)}`;
+    return `
+      <div class="stroke-item ${idx === state.selectedStroke ? "active" : ""}" data-idx="${idx}">
+        <div class="stroke-row-top" style="align-items:center;">
+          <strong>#${idx + 1} ${nm}</strong>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="font-size:11px;color:var(--ink-mute);">${meta}</span>
+            <button class="sm ghost btn-row-del" data-del-idx="${idx}" title="删除此笔" style="padding:0 5px;color:var(--accent);font-size:13px;line-height:1.2;">×</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+  box.querySelectorAll(".stroke-item").forEach(el => {
+    el.addEventListener("click", () => {
+      state.selectedStroke = parseInt(el.dataset.idx, 10);
+      renderStrokeList();
+      renderHandlesLayer();
+    });
+  });
+  box.querySelectorAll(".btn-row-del").forEach(btn => {
+    btn.addEventListener("click", e => {
+      e.stopPropagation();
+      deleteStrokeAt(parseInt(btn.dataset.delIdx, 10));
+    });
+  });
+
+  if (state.selectedStroke >= 0 && state.selectedStroke < g.strokes.length) {
+    selCard.style.display = "block";
+    const selSt = g.strokes[state.selectedStroke];
+    const isPoly = selSt.type === "polygon";
+    const w = selSt.weight ?? 1.0;
+    document.getElementById("rngStrokeWeight").value = w;
+    document.getElementById("valStrokeWeight").textContent = w.toFixed(2);
+    document.getElementById("selectedStrokeTitle").textContent = isPoly ? "当前选中轮廓编辑" : "当前选中笔画精调";
+    document.getElementById("polyEditHint").style.display = isPoly ? "block" : "none";
+    document.getElementById("rngStrokeWeight").closest(".slider-row").style.display = isPoly ? "none" : "flex";
+    document.getElementById("btnSaveAsTpl").style.display = isPoly ? "none" : "inline-flex";
+    document.getElementById("btnSyncAllProject").style.display = isPoly ? "none" : "inline-flex";
+  } else {
+    selCard.style.display = "none";
+  }
+}
+
+document.getElementById("rngStrokeWeight").addEventListener("input", e => {
+  if (state.selectedStroke < 0 || !state.currentGlyph) return;
+  const w = parseFloat(e.target.value);
+  state.currentGlyph.strokes[state.selectedStroke].weight = w;
+  document.getElementById("valStrokeWeight").textContent = w.toFixed(2);
+  refreshCurrentGlyphPreview();
+});
+
+function addStrokeOfType(key) {
+  if (!state.currentGlyph) return;
+  if (state.currentGlyph.mode !== "strokes") {
+    return toast("请先点击「转为可拖动节点」后再添加笔画");
+  }
+  const factory = DEFAULT_STROKE_PRESETS[key] || DEFAULT_STROKE_PRESETS.heng;
+  const st = factory();
+  // Slight offset so consecutive added strokes don't stack invisibly
+  const offset = (state.currentGlyph.strokes.length % 5) * 18 - 36;
+  for (const k of PARAM_POINT_KEYS) {
+    if (Array.isArray(st[k]) && st[k].length === 2) {
+      st[k] = [
+        Math.max(40, Math.min(960, st[k][0] + offset)),
+        Math.max(40, Math.min(960, st[k][1] + offset))
+      ];
+    }
+  }
+  pushUndo();
+  state.currentGlyph.strokes.push(st);
+  state.selectedStroke = state.currentGlyph.strokes.length - 1;
+  state.showHandles = true;
+  document.getElementById("rawJsonBox").value = JSON.stringify(state.currentGlyph.strokes, null, 2);
+  renderStrokeList();
+  renderHandlesLayer();
+  refreshCurrentGlyphPreview();
+  toast("已添加「" + (STROKE_NAMES_ZH[key] || key) + "」（可直接在画布拖动整体位置）");
+}
+
+function deleteStrokeAt(idx) {
+  if (!state.currentGlyph || state.currentGlyph.mode !== "strokes") return;
+  if (idx < 0 || idx >= state.currentGlyph.strokes.length) return;
+  pushUndo();
+  state.currentGlyph.strokes.splice(idx, 1);
+  if (state.currentGlyph.strokes.length === 0) {
+    state.selectedStroke = -1;
+  } else {
+    state.selectedStroke = Math.min(idx, state.currentGlyph.strokes.length - 1);
+  }
+  document.getElementById("rawJsonBox").value = JSON.stringify(state.currentGlyph.strokes, null, 2);
+  renderStrokeList();
+  renderHandlesLayer();
+  refreshCurrentGlyphPreview();
+  toast("已删除笔画");
+}
+
+document.getElementById("btnAddStroke").addEventListener("click", () => {
+  addStrokeOfType(document.getElementById("selAddStrokeType").value);
+});
+document.getElementById("btnQuickAddStroke").addEventListener("click", () => {
+  const val = document.getElementById("selQuickStrokeType").value;
+  document.getElementById("selAddStrokeType").value = val;
+  addStrokeOfType(val);
+});
+document.getElementById("selAddStrokeType").addEventListener("change", e => {
+  document.getElementById("selQuickStrokeType").value = e.target.value;
+});
+document.getElementById("selQuickStrokeType").addEventListener("change", e => {
+  document.getElementById("selAddStrokeType").value = e.target.value;
+});
+
+document.getElementById("btnDeleteStroke").addEventListener("click", () => {
+  deleteStrokeAt(state.selectedStroke);
+});
+document.getElementById("btnQuickDelStroke").addEventListener("click", () => {
+  deleteStrokeAt(state.selectedStroke);
+});
+
+document.getElementById("btnSaveAsTpl").addEventListener("click", async () => {
+  if (state.selectedStroke < 0 || !state.currentGlyph) return;
+  const st = state.currentGlyph.strokes[state.selectedStroke];
+  const nm = prompt("为这个笔画模板命名（如：我的宋体长横）", (STROKE_NAMES_ZH[st.type] || st.type) + "模板");
+  if (!nm) return;
+  const key = st.type + "_" + Date.now().toString(36);
+  try {
+    await api("/api/stroke-templates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "save", key, name_zh: nm, stroke: st })
+    });
+    await loadTemplatesUI();
+    switchTab("templates");
+    toast("已保存自定义模板「" + nm + "」");
+  } catch (err) { toast(err.message); }
+});
+
+document.getElementById("btnSyncAllProject").addEventListener("click", async () => {
+  if (state.selectedStroke < 0 || !state.currentGlyph) return;
+  const st = state.currentGlyph.strokes[state.selectedStroke];
+  try {
+    const res = await api("/api/stroke-templates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "apply_project", stroke: st })
+    });
+    const sum = res.summary;
+    await refreshSpecimen();
+    toast(`已按比例同步整库 ${sum.updated_glyphs} 个字、共 ${sum.updated_strokes} 笔`);
+  } catch (err) { toast(err.message); }
+});
+
+// --- Templates Tab ---
+async function loadTemplatesUI() {
+  const data = await api("/api/stroke-templates");
+  const uBox = document.getElementById("userTplList");
+  const bBox = document.getElementById("builtinTplList");
+
+  const renderCard = (t, isUser) => `
+    <div class="tpl-item">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>${t.name_zh} <span style="font-weight:400;color:var(--ink-mute);">(${STROKE_NAMES_ZH[t.stroke.type] || t.stroke.type})</span></strong>
+        ${isUser ? `<button class="sm ghost" data-del="${t.key}" style="color:var(--accent);">删</button>` : ""}
+      </div>
+      <div style="font-size:11px;color:var(--ink-mute);">${t.desc || ""}</div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;">
+        <button class="sm" data-app-one="${t.key}">替换选中笔</button>
+        <button class="sm" data-app-glyph="${t.key}">统一本字</button>
+        <button class="sm teal" data-app-proj="${t.key}">同步整库</button>
+      </div>
+    </div>
+  `;
+
+  uBox.innerHTML = data.user.length
+    ? data.user.map(t => renderCard(t, true)).join("")
+    : `<div style="font-size:11px;color:var(--ink-mute);">暂无自定义模板。在「笔画编辑」中调好任意一笔后点击「存为笔画模板」。</div>`;
+  bBox.innerHTML = data.builtin.map(t => renderCard(t, false)).join("");
+
+  const bindActions = root => {
+    root.querySelectorAll("[data-del]").forEach(btn => btn.addEventListener("click", async () => {
+      await api("/api/stroke-templates", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", key: btn.dataset.del })
+      });
+      await loadTemplatesUI();
+      toast("已删除模板");
+    }));
+    root.querySelectorAll("[data-app-one]").forEach(btn => btn.addEventListener("click", async () => {
+      if (state.selectedStroke < 0) return toast("请先在画布中选中要替换的笔画");
+      try {
+        const res = await api("/api/stroke-templates", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "apply", key: btn.dataset.appOne, char: state.currentChar, stroke_index: state.selectedStroke })
+        });
+        if (res.glyph) {
+          state.currentGlyph = res.glyph;
+          document.getElementById("rawJsonBox").value = JSON.stringify(state.currentGlyph.strokes, null, 2);
+        }
+        renderStrokeList(); renderHandlesLayer(); refreshCurrentGlyphPreview(); refreshSpecimen();
+        toast("已按目标跨度替换该笔画");
+      } catch (err) { toast(err.message); }
+    }));
+    root.querySelectorAll("[data-app-glyph]").forEach(btn => btn.addEventListener("click", async () => {
+      try {
+        const res = await api("/api/stroke-templates", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "apply", key: btn.dataset.appGlyph, char: state.currentChar, all_type: true })
+        });
+        state.currentGlyph = res.glyph;
+        renderStrokeList(); renderHandlesLayer(); refreshCurrentGlyphPreview(); refreshSpecimen();
+        toast("已统一替换本字同类笔画");
+      } catch (err) { toast(err.message); }
+    }));
+    root.querySelectorAll("[data-app-proj]").forEach(btn => btn.addEventListener("click", async () => {
+      try {
+        const res = await api("/api/stroke-templates", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "apply_project", key: btn.dataset.appProj })
+        });
+        await selectGlyph(state.currentChar);
+        await refreshSpecimen();
+        toast(`已同步整库 ${res.summary.updated_glyphs} 字`);
+      } catch (err) { toast(err.message); }
+    }));
+  };
+  bindActions(uBox);
+  bindActions(bBox);
+}
+
+// --- Real-Time Specimen Strip ---
+function scheduleSpecimenRefresh() {
+  clearTimeout(state.specTimer);
+  state.specTimer = setTimeout(refreshSpecimen, 80);
+}
+
+async function refreshSpecimen() {
+  const txt = document.getElementById("specimenInput").value.trim() || "永明汉字造设计韵";
+  try {
+    const res = await api("/api/specimen-paths?text=" + encodeURIComponent(txt));
+    const strip = document.getElementById("specimenStrip");
+    strip.innerHTML = res.items.map(it => {
+      if (!it.found) return `<div class="spec-cell missing" title="字库中尚未包含「${it.char}」">${it.char}</div>`;
+      return `
+        <div class="spec-cell" title="${it.char}">
+          <svg viewBox="0 0 1000 1000" width="58" height="58">
+            <path d="${it.svg_path}" fill="#1e1c1a" fill-rule="nonzero" />
+          </svg>
+        </div>
+      `;
+    }).join("");
+  } catch (e) {}
+}
+document.getElementById("specimenInput").addEventListener("input", scheduleSpecimenRefresh);
+document.getElementById("btnRefreshSpec").addEventListener("click", refreshSpecimen);
+
+// --- Save Glyph, Add Char, Convert SVG, Seed, Build ---
+document.getElementById("btnSaveGlyph").addEventListener("click", async () => {
+  if (!state.currentGlyph) return;
+  try {
+    await api("/api/glyph", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(state.currentGlyph)
+    });
+    await refreshSpecimen();
+    toast(`字形「${state.currentChar}」已保存`);
+  } catch (err) { toast(err.message); }
+});
+
+async function handleAddNewChar() {
+  const inp = document.getElementById("newCharInput");
+  const ch = inp.value.trim();
+  if ([...ch].length !== 1) return toast("请输入 1 个汉字或字符");
+  if (state.glyphs.some(g => g.char === ch)) {
+    inp.value = "";
+    await selectGlyph(ch);
+    toast(`字形「${ch}」已存在，已自动切换`);
+    return;
+  }
+  try {
+    await api("/api/glyph", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ char: ch, mode: "strokes", strokes: [DEFAULT_STROKE_PRESETS.heng()] })
+    });
+    inp.value = "";
+    state.currentChar = ch;
+    await loadProject(true);
+    state.selectedStroke = 0;
+    state.showHandles = true;
+    renderStrokeList();
+    renderHandlesLayer();
+    toast(`已新建字形「${ch}」，可直接在画布上方继续加笔`);
+  } catch (err) { toast(err.message); }
+}
+
+document.getElementById("btnAddChar").addEventListener("click", handleAddNewChar);
+document.getElementById("newCharInput").addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); handleAddNewChar(); }
+});
+
+document.getElementById("btnDeleteChar").addEventListener("click", async () => {
+  const ch = state.currentChar;
+  if (!ch) return;
+  if (state.glyphs.length <= 1) return toast("字库至少需保留 1 个字形");
+  if (!confirm(`确定要从字库中删除「${ch}」吗？`)) return;
+  try {
+    await api("/api/glyph/delete", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ char: ch })
+    });
+    const next = state.glyphs.find(g => g.char !== ch);
+    state.currentChar = next ? next.char : "";
+    await loadProject(true);
+    toast(`已删除字形「${ch}」`);
+  } catch (err) { toast(err.message); }
+});
+
+async function convertCurrentSvgToNodes() {
+  if (!state.currentGlyph || state.currentGlyph.mode !== "svg") return;
+  try {
+    await api("/api/glyph/convert-svg", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ char: state.currentChar })
+    });
+    state.showHandles = true;
+    await selectGlyph(state.currentChar);
+    if (state.currentGlyph && state.currentGlyph.strokes && state.currentGlyph.strokes.length > 0) {
+      state.selectedStroke = 0;
+      renderStrokeList();
+      renderHandlesLayer();
+    }
+    toast("已转为可拖动轮廓节点（拖动圆点改形 · 拖动轮廓内部整体移动）");
+  } catch (err) { toast(err.message); }
+}
+
+document.getElementById("btnConvertSvg").addEventListener("click", convertCurrentSvgToNodes);
+document.getElementById("btnQuickConvertSvg").addEventListener("click", convertCurrentSvgToNodes);
+
+document.getElementById("btnApplyJson").addEventListener("click", () => {
+  if (!state.currentGlyph) return;
+  try {
+    pushUndo();
+    state.currentGlyph.strokes = JSON.parse(document.getElementById("rawJsonBox").value);
+    renderStrokeList(); renderHandlesLayer(); refreshCurrentGlyphPreview();
+    toast("JSON 已应用（记得点击保存字形）");
+  } catch (err) { toast("JSON 格式错误: " + err.message); }
+});
+
+document.getElementById("btnSeed").addEventListener("click", async () => {
+  const res = await api("/api/seed", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  await loadProject(true);
+  toast(`已补全 ${res.added} 个内置汉字（当前共 ${res.glyph_count} 字）`);
+});
+
+document.getElementById("btnBuild").addEventListener("click", async () => {
+  const btn = document.getElementById("btnBuild");
+  btn.disabled = true; btn.textContent = "正在编译...";
+  try {
+    const res = await api("/api/build", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ formats: ["ttf", "otf", "woff2"] })
+    });
+    const box = document.getElementById("dlLinks");
+    box.innerHTML = Object.entries(res.downloads)
+      .map(([fmt, url]) => `<a href="${url}" download>↓ ${fmt.toUpperCase()}</a>`)
+      .join("");
+    toast("编译完成！已生成去重叠 TTF / OTF / WOFF2");
+  } catch (err) { toast("编译失败: " + err.message); }
+  finally { btn.disabled = false; btn.textContent = "编译导出字体"; }
+});
+
+document.getElementById("btnClearTpl").addEventListener("click", async () => {
+  await api("/api/style-template/clear", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  state.style_template = null;
+  syncControlsFromStyle();
+  await refreshCurrentGlyphPreview();
+  await refreshSpecimen();
+  toast("已恢复纯参数预设渲染");
+});
+
+// --- Vision: Upload / Drop / Paste + Box Overlay + Extract Template & Trace ---
+function loadUploadedFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    state.uploadedBase64 = reader.result;
+    const img = document.getElementById("imgPreview");
+    img.src = reader.result;
+    document.getElementById("imgPreviewWrap").classList.add("show");
+    document.getElementById("btnExtractTemplate").disabled = false;
+    document.getElementById("btnTraceGlyphs").disabled = false;
+    const cvs = document.getElementById("boxOverlay");
+    cvs.getContext("2d").clearRect(0, 0, cvs.width, cvs.height);
+  };
+  reader.readAsDataURL(file);
+}
+
+function drawBoxesOverlay(boxes, imgSize) {
+  const cvs = document.getElementById("boxOverlay");
+  const img = document.getElementById("imgPreview");
+  const w = imgSize ? imgSize[0] : img.naturalWidth;
+  const h = imgSize ? imgSize[1] : img.naturalHeight;
+  cvs.width = w; cvs.height = h;
+  const ctx = cvs.getContext("2d");
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = "#b83b2a";
+  ctx.lineWidth = Math.max(2, Math.round(w / 220));
+  ctx.font = `bold ${Math.max(14, Math.round(w / 32))}px sans-serif`;
+  boxes.forEach((b, i) => {
+    ctx.strokeRect(b[0], b[1], b[2], b[3]);
+    ctx.fillStyle = "rgba(184,59,42,0.85)";
+    ctx.fillRect(b[0], Math.max(0, b[1] - 20), 22, 20);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(String(i + 1), b[0] + 5, Math.max(15, b[1] - 5));
+  });
+}
+
+const dropZone = document.getElementById("dropZone");
+const imgFileInput = document.getElementById("imgFileInput");
+dropZone.addEventListener("click", () => imgFileInput.click());
+imgFileInput.addEventListener("change", e => loadUploadedFile(e.target.files[0]));
+dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag"); });
+dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag"));
+dropZone.addEventListener("drop", e => {
+  e.preventDefault(); dropZone.classList.remove("drag");
+  if (e.dataTransfer.files[0]) loadUploadedFile(e.dataTransfer.files[0]);
+});
+window.addEventListener("paste", e => {
+  const items = e.clipboardData?.items || [];
+  for (const it of items) {
+    if (it.type.startsWith("image/")) {
+      loadUploadedFile(it.getAsFile());
+      switchTab("vision");
+      toast("已从剪贴板粘贴图片");
+      break;
+    }
+  }
+});
+
+document.getElementById("btnOpenVision").addEventListener("click", () => switchTab("vision"));
+
+document.getElementById("btnExtractTemplate").addEventListener("click", async () => {
+  if (!state.uploadedBase64) return;
+  const btn = document.getElementById("btnExtractTemplate");
+  btn.disabled = true; btn.textContent = "正在矢量化分析字风...";
+  try {
+    const res = await api("/api/master/extract-template", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image_base64: state.uploadedBase64, apply: true })
+    });
+    const a = res.analysis;
+    state.style = res.style;
+    state.style_template = res.style_template;
+    if (a.boxes) drawBoxesOverlay(a.boxes, a.image_size);
+    const m = a.measurements || {};
+    document.getElementById("visionMetricsBox").style.display = "block";
+    document.getElementById("visionMetricsGrid").innerHTML = `
+      <div class="kv-item"><span>识别字风家族</span><strong>${state.presets[a.detected_preset]?.label_zh || a.detected_preset}</strong></div>
+      <div class="kv-item"><span>横 / 竖粗细</span><strong>${m.h_weight_upm} / ${m.v_weight_upm}</strong></div>
+      <div class="kv-item"><span>横竖对比度</span><strong>${m.hv_contrast_ratio}×</strong></div>
+      <div class="kv-item"><span>字身修长比</span><strong>${m.aspect_ratio}</strong></div>
+      <div class="kv-item"><span>切分字数</span><strong>${a.segmented_char_count} 字</strong></div>
+      <div class="kv-item"><span>端头 DNA</span><strong>${state.style.terminal_family}</strong></div>
+    `;
+    syncControlsFromStyle();
+    await refreshCurrentGlyphPreview();
+    await refreshSpecimen();
+    toast("已从图片提取精准风格模板并应用到整套字库！");
+  } catch (err) { toast("提取失败: " + err.message); }
+  finally { btn.disabled = false; btn.textContent = "提取并应用为当前字风模板"; }
+});
+
+document.getElementById("btnTraceGlyphs").addEventListener("click", async () => {
+  const chars = document.getElementById("traceCharsInput").value.trim();
+  if (!state.uploadedBase64 || !chars) return toast("请先上传图片并输入对应汉字");
+  const btn = document.getElementById("btnTraceGlyphs");
+  btn.disabled = true; btn.textContent = "正在亚像素矢量化...";
+  try {
+    const res = await api("/api/glyph/from-image", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        image_base64: state.uploadedBase64,
+        chars,
+        simplify: parseFloat(document.getElementById("traceSimplify").value) || 1.5,
+        smooth: parseFloat(document.getElementById("traceSmooth").value) || 0.22
+      })
+    });
+    const autoConv = document.getElementById("chkAutoConvertNodes")?.checked;
+    let convCount = 0;
+    if (autoConv) {
+      for (const item of (res.added || [])) {
+        const chStr = typeof item === "string" ? item : item.char;
+        if (!chStr) continue;
+        await api("/api/glyph/convert-svg", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ char: chStr })
+        });
+        convCount++;
+      }
+    }
+    state.currentChar = [...chars][0];
+    state.showHandles = true;
+    await loadProject(true);
+    switchTab("strokes");
+    toast(autoConv
+      ? `已矢量化导入 ${res.added.length} 字并自动转为可拖动轮廓节点！`
+      : `已高精度矢量化导入 ${res.added.length} 个汉字！`);
+  } catch (err) { toast("矢量化失败: " + err.message); }
+  finally { btn.disabled = false; btn.textContent = "矢量化并导入字库"; }
+});
+
+// --- Derive Panel ---
+document.getElementById("btnRunDerive").addEventListener("click", async () => {
+  const base_font = document.getElementById("deriveBasePath").value.trim();
+  if (!base_font) return toast("请填写本地 .ttf 或 .otf 底字路径");
+  try {
+    const res = await api("/api/derive", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        base_font,
+        text: document.getElementById("deriveText").value.trim() || null,
+        scale_x: parseFloat(document.getElementById("deriveScaleX").value) || 1.0,
+        slant_deg: parseFloat(document.getElementById("deriveSlant").value) || 0,
+        merge_project: true
+      })
+    });
+    document.getElementById("deriveResult").innerHTML =
+      `派生成功 (${res.derive.outline_format}, ${res.derive.glyph_count}字) · <a href="${res.download}" download>点击下载</a>`;
+    toast("底字派生完成！");
+  } catch (err) { toast("派生失败: " + err.message); }
+});
+
+// --- Metadata Modal ---
+const metaModal = document.getElementById("metaModal");
+document.getElementById("btnEditMeta").addEventListener("click", () => {
+  document.getElementById("inpMetaZh").value = state.metadata.family_name_zh || "";
+  document.getElementById("inpMetaEn").value = state.metadata.family_name || "";
+  document.getElementById("inpMetaStyle").value = state.metadata.style_name || "Regular";
+  document.getElementById("inpMetaDesigner").value = state.metadata.designer || "";
+  metaModal.classList.add("show");
+});
+document.getElementById("btnCancelMeta").addEventListener("click", () => metaModal.classList.remove("show"));
+document.getElementById("btnSaveMeta").addEventListener("click", async () => {
+  try {
+    const res = await api("/api/metadata", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        family_name_zh: document.getElementById("inpMetaZh").value.trim(),
+        family_name: document.getElementById("inpMetaEn").value.trim(),
+        style_name: document.getElementById("inpMetaStyle").value.trim(),
+        designer: document.getElementById("inpMetaDesigner").value.trim()
+      })
+    });
+    state.metadata = res.metadata;
+    document.getElementById("metaNameZh").textContent = state.metadata.family_name_zh;
+    document.getElementById("metaNameEn").textContent = state.metadata.family_name;
+    metaModal.classList.remove("show");
+    toast("字体信息已更新");
+  } catch (err) { toast(err.message); }
+});
+
+// --- Canvas Toggles & Keyboard Shortcuts ---
+document.getElementById("btnUndo").addEventListener("click", doUndo);
+document.getElementById("btnRedo").addEventListener("click", doRedo);
+document.getElementById("btnToggleGrid").addEventListener("click", () => {
+  state.showGrid = !state.showGrid;
+  document.getElementById("layerGrid").style.display = state.showGrid ? "" : "none";
+});
+document.getElementById("btnToggleHandles").addEventListener("click", async () => {
+  if (state.currentGlyph && state.currentGlyph.mode === "svg") {
+    await convertCurrentSvgToNodes();
+    return;
+  }
+  state.showHandles = !state.showHandles;
+  renderHandlesLayer();
+});
+window.addEventListener("keydown", e => {
+  const tag = (e.target && e.target.tagName || "").toLowerCase();
+  const isTyping = tag === "input" || tag === "textarea" || tag === "select";
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); doUndo(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); doRedo(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); document.getElementById("btnSaveGlyph").click(); return; }
+  if (isTyping) return;
+  if ((e.key === "Delete" || e.key === "Backspace") && state.selectedStroke >= 0) {
+    e.preventDefault();
+    deleteStrokeAt(state.selectedStroke);
+    return;
+  }
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key) && state.selectedStroke >= 0 && state.currentGlyph && state.currentGlyph.mode === "strokes") {
+    const st = state.currentGlyph.strokes[state.selectedStroke];
+    if (!st) return;
+    e.preventDefault();
+    const step = e.shiftKey ? 20 : 4;
+    const dx = e.key === "ArrowLeft" ? -step : (e.key === "ArrowRight" ? step : 0);
+    const dy = e.key === "ArrowUp" ? -step : (e.key === "ArrowDown" ? step : 0);
+    pushUndo();
+    const adv = state.currentGlyph.advance_width || 1000;
+    if (st.type === "polygon" && Array.isArray(st.points)) {
+      st.points = st.points.map(p => {
+        const dp = transformPointDesign(p, state.style, adv);
+        return inverseTransformPointDesign([Math.max(10, Math.min(990, dp[0] + dx)), Math.max(10, Math.min(990, dp[1] + dy))], state.style, adv);
+      });
+    } else {
+      for (const k of PARAM_POINT_KEYS) {
+        if (Array.isArray(st[k]) && st[k].length === 2) {
+          st[k] = [Math.max(15, Math.min(985, st[k][0] + dx)), Math.max(15, Math.min(985, st[k][1] + dy))];
+        }
+      }
+    }
+    renderHandlesLayer();
+    refreshCurrentGlyphPreview();
+  }
+});
+
+initSlidersOnce();
+loadProject(false);
+</script>
+</body>
+</html>

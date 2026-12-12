@@ -1,0 +1,714 @@
+"""Agent-first CLI for HanFont (汉造字) Chinese Font Design System."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from hanfont import __version__
+from hanfont.agent_skill import install_skill, skill_manifest, skill_text
+from hanfont.compiler import compile_project
+from hanfont.derive import derive_font
+from hanfont.inspector import inspect_font
+from hanfont.library import get_starter_glyphs, list_starter_chars
+from hanfont.preview import glyph_to_svg_path_design, render_specimen_png, render_specimen_svg
+from hanfont.project import FontProject, GlyphRecord
+from hanfont.server import serve_studio
+from hanfont.stroke_templates import (
+    apply_template_to_glyph,
+    delete_user_template,
+    find_template,
+    list_templates,
+    save_user_template,
+)
+from hanfont.strokes import STROKE_DISPATCH
+from hanfont.styles import STYLE_PRESETS, FontStyle, get_preset
+from hanfont.svg_import import load_svg_file
+from hanfont.vision import extract_master_from_image, trace_glyphs_from_image
+
+
+def _emit(payload: Dict[str, Any], as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return
+    if not payload.get("ok"):
+        err = payload.get("error", {})
+        print(f"Error [{err.get('code', 'ERROR')}]: {err.get('message', '')}", file=sys.stderr)
+        return
+    print(json.dumps(payload.get("data", payload), ensure_ascii=False, indent=2))
+
+
+def _agent_schema() -> Dict[str, Any]:
+    """Return machine-readable CLI schema for AI agent tool discovery."""
+    return {
+        "name": "hanfont",
+        "version": __version__,
+        "description": "Local intelligent Chinese font design system with image-to-master extraction, vector tracing, interactive stroke dragging Web Studio, and TTF/OTF/WOFF2 JSON CLI.",
+        "global_flags": ["--json (emit structured {ok, command, data|error} JSON to stdout)"],
+        "style_presets": {k: v["label_zh"] for k, v in STYLE_PRESETS.items()},
+        "stroke_types": sorted(STROKE_DISPATCH.keys()),
+        "starter_chars": list_starter_chars(),
+        "commands": [
+            {
+                "name": "init",
+                "usage": "hanfont --json init <project_dir> --name <en> --zh-name <zh> --preset <songti|heiti|yuanti|fangsong|kaishu|diaoban> [--seed]",
+                "description": "Initialize a new Chinese font project directory, optionally seeding built-in starter glyphs.",
+            },
+            {
+                "name": "info",
+                "usage": "hanfont --json info <project_dir>",
+                "description": "Return project metadata, active style parameters, and glyph inventory.",
+            },
+            {
+                "name": "master from-image",
+                "usage": "hanfont --json master from-image <project_dir> --image sample.png [--expected-chars N] [--dry-run]",
+                "description": "Analyze a Chinese text/calligraphy image to automatically infer typography master parameters (stroke weights, contrast, serif, corner roundness, tilt, slant, face ratio, center of gravity) and apply them as the project master.",
+            },
+            {
+                "name": "style preset",
+                "usage": "hanfont --json style preset <project_dir> <preset_name>",
+                "description": "Apply a built-in Chinese typography preset (songti, heiti, yuanti, fangsong, kaishu, diaoban).",
+            },
+            {
+                "name": "style set",
+                "usage": "hanfont --json style set <project_dir> --h-weight 42 --v-weight 98 --serif-size 60 ...",
+                "description": "Update one or more parametric typography tokens.",
+            },
+            {
+                "name": "glyph add",
+                "usage": "hanfont --json glyph add <project_dir> --char 中 --strokes-json '[{\"type\":\"heng\",...}]' [--strokes-file file.json]",
+                "description": "Create or update a Chinese glyph using parametric stroke primitives.",
+            },
+            {
+                "name": "glyph add-svg",
+                "usage": "hanfont --json glyph add-svg <project_dir> --char 龙 (--svg-file glyph.svg | --svg-path 'M ... Z')",
+                "description": "Import a custom glyph from an SVG file or raw SVG path string.",
+            },
+            {
+                "name": "glyph from-image",
+                "usage": "hanfont --json glyph from-image <project_dir> --image chars.png --chars '龙凤' [--simplify 2.4] [--smooth 0.22]",
+                "description": "Segment and trace Chinese character(s) from an image into smooth cubic Bézier vector glyphs in the project.",
+            },
+            {
+                "name": "glyph list|get|delete|seed",
+                "usage": "hanfont --json glyph list <project_dir>",
+                "description": "List, inspect, delete, or seed starter Chinese glyphs.",
+            },
+            {
+                "name": "build",
+                "usage": "hanfont --json build <project_dir> --formats ttf,otf,woff2 [--out dist_dir]",
+                "description": "Compile the font project into installable TTF, OTF, and web WOFF2 font files.",
+            },
+            {
+                "name": "preview",
+                "usage": "hanfont --json preview <project_dir> --text '汉字造字设计' --out specimen.svg [--png specimen.png] [--no-grid]",
+                "description": "Render an SVG specimen sheet (with optional 米字格 grid) and optional Pillow TTF-verified PNG.",
+            },
+            {
+                "name": "derive",
+                "usage": "hanfont --json derive --base base.ttf --out custom.ttf [--text '...'] [--project proj_dir] [--scale-x 0.94] [--slant 5]",
+                "description": "Subset, parametrically transform, and override glyphs on any existing CJK TTF/OTF font.",
+            },
+            {
+                "name": "inspect",
+                "usage": "hanfont --json inspect <font_file>",
+                "description": "Inspect tables, metrics, names, and CJK Unicode coverage of any TTF/OTF/WOFF2 file.",
+            },
+            {
+                "name": "serve",
+                "usage": "hanfont serve <project_dir> [--port 8765]",
+                "description": "Launch the local interactive Chinese Font Design Studio (supports stroke dragging & image-to-master).",
+            },
+            {
+                "name": "template list|show|save|delete|apply",
+                "usage": (
+                    "hanfont --json template list [project_dir] | "
+                    "hanfont --json template show <project_dir> --key na | "
+                    "hanfont --json template save <project_dir> --key my-na --from-glyph 永 --stroke-index 6 | "
+                    "hanfont --json template apply <project_dir> --key na --char 永 --stroke-index 6 | "
+                    "hanfont --json template apply <project_dir> --key heng --char 王 --all-type | "
+                    "hanfont --json template apply <project_dir> --key heng --apply-all-glyphs --all-type"
+                ),
+                "description": (
+                    "Basic-stroke skeleton templates (13 builtin: heng/shu/pie/na/dian/ti/hengzhe/shuzhe/"
+                    "shugou/henggou/hengzhegou/shuwangou/xiegou with full gesture nodes c0/c1/c2/foot/shoulder/hook). "
+                    "Save tuned strokes as user templates, then apply to replace one stroke, unify every stroke "
+                    "of the same type (统一调整), or font-wide via --apply-all-glyphs."
+                ),
+            },
+            {
+                "name": "skill install|print|manifest",
+                "usage": (
+                    "hanfont --json skill manifest | "
+                    "hanfont skill install ~/.hanfont-skill | "
+                    "hanfont skill print"
+                ),
+                "description": (
+                    "Access the bundled Agent Skill guide (AGENT_SKILL.md). In the packaged exe the skill is "
+                    "embedded inside hanfont.exe; `skill install` extracts it to a visible directory so agents "
+                    "can read it, `skill print` dumps it to stdout."
+                ),
+            },
+        ],
+    }
+
+
+class _CLIParseError(Exception):
+    pass
+
+
+class _JsonSafeArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        raise _CLIParseError(message)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = _JsonSafeArgumentParser(
+        prog="hanfont",
+        description="HanFont (汉造字) — Local Intelligent Chinese Font Design System & Agent CLI",
+    )
+    parser.add_argument("--json", action="store_true", help="Output structured JSON for AI agents")
+    parser.add_argument("--version", action="version", version=f"hanfont {__version__}")
+
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    # schema
+    sub.add_parser("schema", help="Output machine-readable CLI & stroke schema for agents")
+
+    # init
+    p_init = sub.add_parser("init", help="Initialize a new Chinese font project")
+    p_init.add_argument("project_dir", help="Target project directory")
+    p_init.add_argument("--name", default="HanFont Song", help="English font family name")
+    p_init.add_argument("--zh-name", default="汉造宋体", help="Chinese font family name")
+    p_init.add_argument("--preset", default="songti", choices=list(STYLE_PRESETS.keys()))
+    p_init.add_argument("--designer", default="HanFont Studio")
+    p_init.add_argument("--seed", action="store_true", help="Seed built-in starter Chinese glyphs")
+
+    # info
+    p_info = sub.add_parser("info", help="Show project summary and glyph list")
+    p_info.add_argument("project_dir")
+
+    # master (image-to-master)
+    p_master = sub.add_parser("master", help="Configure font style master from reference text images")
+    m_sub = p_master.add_subparsers(dest="master_cmd", required=True)
+    p_m_img = m_sub.add_parser("from-image", help="Extract parametric font master from a Chinese text image")
+    p_m_img.add_argument("project_dir")
+    p_m_img.add_argument("--image", required=True, help="Path to reference Chinese text image (.png/.jpg/.webp)")
+    p_m_img.add_argument("--expected-chars", type=int, help="Optional hint for number of characters in image")
+    p_m_img.add_argument("--dry-run", action="store_true", help="Analyze image without saving to project")
+
+    # style
+    p_style = sub.add_parser("style", help="Inspect or update parametric font style")
+    style_sub = p_style.add_subparsers(dest="style_cmd", required=True)
+
+    p_st_get = style_sub.add_parser("get", help="Get active style parameters")
+    p_st_get.add_argument("project_dir")
+
+    p_st_pre = style_sub.add_parser("preset", help="Apply a named Chinese typography preset")
+    p_st_pre.add_argument("project_dir")
+    p_st_pre.add_argument("preset_name", choices=list(STYLE_PRESETS.keys()))
+
+    p_st_set = style_sub.add_parser("set", help="Set individual parametric style tokens")
+    p_st_set.add_argument("project_dir")
+    p_st_set.add_argument("--h-weight", type=float)
+    p_st_set.add_argument("--v-weight", type=float)
+    p_st_set.add_argument("--serif-size", type=float)
+    p_st_set.add_argument("--corner-radius", type=float)
+    p_st_set.add_argument("--tilt-deg", type=float)
+    p_st_set.add_argument("--slant-deg", type=float)
+    p_st_set.add_argument("--face-ratio", type=float)
+    p_st_set.add_argument("--center-of-gravity", type=float)
+    p_st_set.add_argument("--contrast-taper", type=float)
+    p_st_set.add_argument("--stroke-press", type=float)
+    p_st_set.add_argument("--tracking", type=float)
+    p_st_set.add_argument("--terminal-family", type=str)
+    p_st_set.add_argument("--corner-family", type=str)
+    p_st_set.add_argument("--hook-style", type=str)
+    p_st_set.add_argument("--h-arch", type=float)
+    p_st_set.add_argument("--v-bow", type=float)
+    p_st_set.add_argument("--waist-thinning", type=float)
+    p_st_set.add_argument("--center-tightness", type=float)
+    p_st_set.add_argument("--aspect-ratio", type=float)
+    p_st_set.add_argument("--shoulder-outset", type=float)
+    p_st_set.add_argument("--density-compensation", type=float)
+    p_st_set.add_argument("--xuanzhen-enabled", type=str)
+
+    # glyph
+    p_glyph = sub.add_parser("glyph", help="Manage glyphs (parametric strokes, SVG, or traced from image)")
+    g_sub = p_glyph.add_subparsers(dest="glyph_cmd", required=True)
+
+    p_gl = g_sub.add_parser("list", help="List glyphs in project")
+    p_gl.add_argument("project_dir")
+
+    p_gg = g_sub.add_parser("get", help="Get glyph definition and rendered SVG path")
+    p_gg.add_argument("project_dir")
+    p_gg.add_argument("--char", required=True)
+
+    p_ga = g_sub.add_parser("add", help="Add or update a glyph from parametric stroke JSON")
+    p_ga.add_argument("project_dir")
+    p_ga.add_argument("--char", required=True)
+    p_ga.add_argument("--strokes-json", help="JSON array of stroke objects")
+    p_ga.add_argument("--strokes-file", help="Path to JSON file containing stroke array")
+    p_ga.add_argument("--advance-width", type=int, default=1000)
+
+    p_gsvg = g_sub.add_parser("add-svg", help="Add or update a glyph from an SVG file or path")
+    p_gsvg.add_argument("project_dir")
+    p_gsvg.add_argument("--char", required=True)
+    p_gsvg.add_argument("--svg-file", help="Path to SVG file")
+    p_gsvg.add_argument("--svg-path", help="Raw SVG path d string")
+    p_gsvg.add_argument("--viewbox", default="0,0,1000,1000", help="x,y,w,h viewBox for --svg-path")
+    p_gsvg.add_argument("--advance-width", type=int, default=1000)
+
+    p_gimg = g_sub.add_parser("from-image", help="Segment and vectorize Chinese glyph(s) from an image")
+    p_gimg.add_argument("project_dir")
+    p_gimg.add_argument("--image", required=True, help="Path to character image (.png/.jpg/.webp)")
+    p_gimg.add_argument("--chars", required=True, help="Character(s) shown in the image in reading order")
+    p_gimg.add_argument("--simplify", type=float, default=1.6, help="Max cubic Bézier fitting error in UPM units (default 1.6; smaller=tighter, larger=smoother)")
+    p_gimg.add_argument("--corner-angle", type=float, default=40.0, help="Corner preservation threshold in degrees (default 40.0)")
+    p_gimg.add_argument("--smooth", type=float, default=0.22, help="Cubic Bézier smoothness (0..0.5, default 0.22)")
+
+    p_gd = g_sub.add_parser("delete", help="Delete a glyph")
+    p_gd.add_argument("project_dir")
+    p_gd.add_argument("--char", required=True)
+
+    p_gs = g_sub.add_parser("seed", help="Seed built-in starter Chinese glyphs")
+    p_gs.add_argument("project_dir")
+    p_gs.add_argument("--chars", help="Optional subset of starter characters to add")
+
+    # build
+    p_build = sub.add_parser("build", help="Compile project to TTF, OTF, and/or WOFF2")
+    p_build.add_argument("project_dir")
+    p_build.add_argument("--formats", default="ttf,otf,woff2", help="Comma-separated: ttf,otf,woff2")
+    p_build.add_argument("--out", help="Output directory (default: <project_dir>/dist)")
+    p_build.add_argument("--stem", help="Output filename stem")
+
+    # preview
+    p_prev = sub.add_parser("preview", help="Render SVG and optional PNG specimen sheet")
+    p_prev.add_argument("project_dir")
+    p_prev.add_argument("--text", default="汉字造字设计山水明月", help="Chinese text to render")
+    p_prev.add_argument("--out", required=True, help="Output SVG path")
+    p_prev.add_argument("--png", help="Optional output PNG path rendered from compiled TTF")
+    p_prev.add_argument("--cols", type=int, default=6)
+    p_prev.add_argument("--no-grid", action="store_true", help="Hide 米字格 guides")
+
+    # derive
+    p_der = sub.add_parser("derive", help="Subset, transform, and override a base TTF/OTF font")
+    p_der.add_argument("--base", required=True, help="Path to base .ttf/.otf font")
+    p_der.add_argument("--out", required=True, help="Output .ttf or .woff2 path")
+    p_der.add_argument("--text", help="Subset characters")
+    p_der.add_argument("--text-file", help="File containing subset characters")
+    p_der.add_argument("--project", help="Optional HanFont project whose glyphs override the base font")
+    p_der.add_argument("--scale-x", type=float, default=1.0)
+    p_der.add_argument("--scale-y", type=float, default=1.0)
+    p_der.add_argument("--slant", type=float, default=0.0)
+    p_der.add_argument("--offset-y", type=float, default=0.0)
+    p_der.add_argument("--tracking", type=int, default=0)
+    p_der.add_argument("--family-name", help="New font family name")
+
+    # inspect
+    p_ins = sub.add_parser("inspect", help="Inspect a compiled TTF/OTF/WOFF2 font file")
+    p_ins.add_argument("font_file")
+
+    # serve
+    p_srv = sub.add_parser("serve", help="Start local interactive HanFont Web Studio")
+    p_srv.add_argument("project_dir")
+    p_srv.add_argument("--host", default="127.0.0.1")
+    p_srv.add_argument("--port", type=int, default=8765)
+
+    # template (basic-stroke skeleton templates)
+    p_tpl = sub.add_parser("template", help="Manage basic-stroke skeleton templates")
+    t_sub = p_tpl.add_subparsers(dest="template_cmd", required=True)
+
+    p_t_list = t_sub.add_parser("list", help="List builtin + user stroke templates")
+    p_t_list.add_argument("project_dir", nargs="?", help="Optional project (for user templates)")
+
+    p_t_show = t_sub.add_parser("show", help="Show one template's full stroke JSON")
+    p_t_show.add_argument("project_dir", nargs="?")
+    p_t_show.add_argument("--key", required=True, help="Template key, e.g. heng / na / my-slash")
+
+    p_t_save = t_sub.add_parser("save", help="Save a stroke (JSON) as a user template")
+    p_t_save.add_argument("project_dir")
+    p_t_save.add_argument("--key", required=True, help="Template key to store under")
+    p_t_save.add_argument("--name-zh", help="Chinese display name (default: key)")
+    p_t_save.add_argument(
+        "--stroke-json",
+        help="Stroke object JSON; omit to copy from --from-glyph at --stroke-index",
+    )
+    p_t_save.add_argument(
+        "--from-glyph",
+        help="Copy the stroke from this glyph instead of --stroke-json",
+    )
+    p_t_save.add_argument("--stroke-index", type=int, default=-1, help="Stroke index for --from-glyph (default: selected/last)")
+
+    p_t_del = t_sub.add_parser("delete", help="Delete a user template")
+    p_t_del.add_argument("project_dir")
+    p_t_del.add_argument("--key", required=True)
+
+    p_t_apply = t_sub.add_parser(
+        "apply",
+        help="Apply a template onto a glyph: replace one stroke, unify all of same type, or append",
+    )
+    p_t_apply.add_argument("project_dir")
+    p_t_apply.add_argument("--key", required=True, help="Template key to apply")
+    p_t_apply.add_argument("--char", help="Target glyph character (required unless --apply-all-glyphs)")
+    p_t_apply.add_argument("--stroke-index", type=int, help="Replace this single stroke")
+    p_t_apply.add_argument(
+        "--all-type",
+        action="store_true",
+        help="Replace ALL strokes of the template's type (unified gesture adjustment)",
+    )
+    p_t_apply.add_argument(
+        "--apply-all-glyphs",
+        action="store_true",
+        help="Apply to EVERY strokes-mode glyph in the project (font-wide unification)",
+    )
+
+    # skill (embedded AGENT_SKILL.md for frozen exe / agent onboarding)
+    p_skill = sub.add_parser("skill", help="Access the bundled Agent Skill guide")
+    s_sub = p_skill.add_subparsers(dest="skill_cmd", required=True)
+
+    p_s_inst = s_sub.add_parser("install", help="Extract bundled AGENT_SKILL.md + README.md to a visible dir")
+    p_s_inst.add_argument("dest_dir", help="Destination directory, e.g. ~/.hanfont-skill")
+
+    s_sub.add_parser("print", help="Print the bundled AGENT_SKILL.md content to stdout")
+    s_sub.add_parser("manifest", help="Show what skill files are embedded in this build")
+
+    return parser
+
+
+def _force_utf8_stdio() -> None:
+    """Force UTF-8 on stdout/stderr (Windows defaults to a legacy charmap codepage,
+    which crashes on CJK JSON output). Harmless no-op when streams are already UTF-8."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            try:
+                reconfigure(encoding="utf-8")
+            except (ValueError, OSError):
+                pass
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    _force_utf8_stdio()
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    as_json = "--json" in raw_argv
+    parser = build_parser()
+    args = None
+
+    try:
+        args = parser.parse_args(raw_argv)
+        as_json = bool(args.json)
+        cmd = args.command
+        if cmd == "schema":
+            _emit({"ok": True, "command": "schema", "data": _agent_schema()}, as_json=True)
+            return 0
+
+        if cmd == "init":
+            proj = FontProject.create(
+                args.project_dir,
+                family_name=args.name,
+                family_name_zh=args.zh_name,
+                preset=args.preset,
+                designer=args.designer,
+            )
+            if args.seed:
+                proj.put_glyphs(get_starter_glyphs())
+            _emit({"ok": True, "command": "init", "data": proj.summary()}, as_json)
+            return 0
+
+        if cmd == "info":
+            proj = FontProject.load(args.project_dir)
+            _emit({"ok": True, "command": "info", "data": proj.summary()}, as_json)
+            return 0
+
+        if cmd == "master":
+            proj = FontProject.load(args.project_dir)
+            if args.master_cmd == "from-image":
+                analysis = extract_master_from_image(
+                    image_path=args.image,
+                    expected_chars=args.expected_chars,
+                )
+                applied = False
+                if not args.dry_run:
+                    proj.style = FontStyle.from_dict(analysis["style"])
+                    proj.set_style_template(analysis.get("style_template"))
+                    applied = True
+                data = {"applied": applied, **analysis}
+                _emit({"ok": True, "command": "master.from-image", "data": data}, as_json)
+                return 0
+            raise ValueError(f"Unknown master subcommand: {args.master_cmd}")
+
+        if cmd == "style":
+            proj = FontProject.load(args.project_dir)
+            if args.style_cmd == "get":
+                data = {"style": proj.style.to_dict(), "presets": list(STYLE_PRESETS.keys())}
+            elif args.style_cmd == "preset":
+                proj.style = get_preset(args.preset_name)
+                proj.save()
+                data = {"style": proj.style.to_dict()}
+            elif args.style_cmd == "set":
+                updates = {}
+                for field in (
+                    "h_weight", "v_weight", "serif_size", "corner_radius",
+                    "tilt_deg", "slant_deg", "face_ratio", "center_of_gravity",
+                    "contrast_taper", "stroke_press", "tracking",
+                    "terminal_family", "corner_family", "hook_style",
+                    "h_arch", "v_bow", "waist_thinning", "center_tightness",
+                    "aspect_ratio", "shoulder_outset", "density_compensation",
+                    "xuanzhen_enabled",
+                ):
+                    val = getattr(args, field)
+                    if val is not None:
+                        updates[field] = val
+                if not updates:
+                    raise ValueError("Provide at least one style parameter flag to update.")
+                proj.style = proj.style.updated(**updates)
+                proj.save()
+                data = {"style": proj.style.to_dict()}
+            else:
+                raise ValueError(f"Unknown style subcommand: {args.style_cmd}")
+            _emit({"ok": True, "command": f"style.{args.style_cmd}", "data": data}, as_json)
+            return 0
+
+        if cmd == "glyph":
+            proj = FontProject.load(args.project_dir)
+            if args.glyph_cmd == "list":
+                items = [
+                    {
+                        "char": r.char,
+                        "unicode": f"U+{r.codepoint:04X}",
+                        "mode": r.mode,
+                        "advance_width": r.advance_width,
+                        "stroke_count": len(r.strokes),
+                    }
+                    for r in sorted(proj.glyphs.values(), key=lambda x: x.codepoint)
+                ]
+                data = {"count": len(items), "glyphs": items}
+            elif args.glyph_cmd == "get":
+                rec = proj.glyphs.get(args.char)
+                if rec is None:
+                    raise KeyError(f"Glyph '{args.char}' not found in project")
+                data = {"glyph": rec.to_dict(), "svg_path": glyph_to_svg_path_design(proj, rec)}
+            elif args.glyph_cmd == "add":
+                if len(args.char) != 1:
+                    raise ValueError("--char must be a single character")
+                if args.strokes_file:
+                    strokes = json.loads(Path(args.strokes_file).read_text(encoding="utf-8"))
+                elif args.strokes_json:
+                    strokes = json.loads(args.strokes_json)
+                else:
+                    raise ValueError("Provide either --strokes-json or --strokes-file")
+                if not isinstance(strokes, list):
+                    raise ValueError("Strokes payload must be a JSON array")
+                rec = GlyphRecord(
+                    char=args.char,
+                    codepoint=ord(args.char),
+                    advance_width=args.advance_width,
+                    mode="strokes",
+                    strokes=strokes,
+                )
+                svg_d = glyph_to_svg_path_design(proj, rec)
+                proj.put_glyph(rec)
+                data = {"glyph": rec.to_dict(), "svg_path": svg_d}
+            elif args.glyph_cmd == "add-svg":
+                if len(args.char) != 1:
+                    raise ValueError("--char must be a single character")
+                if args.svg_file:
+                    paths, viewbox = load_svg_file(args.svg_file)
+                elif args.svg_path:
+                    paths = [args.svg_path]
+                    viewbox = [float(x) for x in args.viewbox.split(",")]
+                else:
+                    raise ValueError("Provide either --svg-file or --svg-path")
+                rec = GlyphRecord(
+                    char=args.char,
+                    codepoint=ord(args.char),
+                    advance_width=args.advance_width,
+                    mode="svg",
+                    svg_paths=paths,
+                    svg_viewbox=viewbox,
+                )
+                svg_d = glyph_to_svg_path_design(proj, rec)
+                proj.put_glyph(rec)
+                data = {"glyph": rec.to_dict(), "svg_path": svg_d}
+            elif args.glyph_cmd == "from-image":
+                records = trace_glyphs_from_image(
+                    chars=args.chars,
+                    image_path=args.image,
+                    simplify=args.simplify,
+                    smooth=args.smooth,
+                    corner_angle_deg=args.corner_angle,
+                )
+                added = []
+                for rec in records:
+                    proj.put_glyph(rec)
+                    added.append(
+                        {
+                            "char": rec.char,
+                            "unicode": f"U+{rec.codepoint:04X}",
+                            "contour_count": len(rec.svg_paths),
+                        }
+                    )
+                data = {"added_count": len(added), "added": added, "total_glyphs": len(proj.glyphs)}
+            elif args.glyph_cmd == "delete":
+                removed = proj.delete_glyph(args.char)
+                data = {"char": args.char, "deleted": removed}
+            elif args.glyph_cmd == "seed":
+                added = []
+                for rec in get_starter_glyphs(args.chars):
+                    proj.put_glyph(rec)
+                    added.append(rec.char)
+                data = {"added_count": len(added), "added_chars": "".join(added), "total_glyphs": len(proj.glyphs)}
+            else:
+                raise ValueError(f"Unknown glyph subcommand: {args.glyph_cmd}")
+            _emit({"ok": True, "command": f"glyph.{args.glyph_cmd}", "data": data}, as_json)
+            return 0
+
+        if cmd == "build":
+            proj = FontProject.load(args.project_dir)
+            fmts = [f.strip() for f in args.formats.split(",") if f.strip()]
+            res = compile_project(proj, formats=fmts, out_dir=args.out, stem=args.stem)
+            _emit({"ok": True, "command": "build", "data": res}, as_json)
+            return 0
+
+        if cmd == "preview":
+            proj = FontProject.load(args.project_dir)
+            svg_text = render_specimen_svg(proj, text=args.text, show_grid=not args.no_grid, cols=args.cols)
+            out_svg = Path(args.out)
+            out_svg.parent.mkdir(parents=True, exist_ok=True)
+            out_svg.write_text(svg_text, encoding="utf-8")
+            data = {"svg_path": str(out_svg.resolve()), "text": args.text}
+            if args.png:
+                data["png"] = render_specimen_png(proj, text=args.text, out_png=args.png)
+            _emit({"ok": True, "command": "preview", "data": data}, as_json)
+            return 0
+
+        if cmd == "derive":
+            text = args.text
+            if args.text_file:
+                text = (text or "") + Path(args.text_file).read_text(encoding="utf-8")
+            override_proj = FontProject.load(args.project) if args.project else None
+            res = derive_font(
+                base_font_path=args.base,
+                out_path=args.out,
+                text=text,
+                scale_x=args.scale_x,
+                scale_y=args.scale_y,
+                slant_deg=args.slant,
+                offset_y=args.offset_y,
+                tracking=args.tracking,
+                family_name=args.family_name,
+                override_project=override_proj,
+            )
+            _emit({"ok": True, "command": "derive", "data": res}, as_json)
+            return 0
+
+        if cmd == "inspect":
+            res = inspect_font(args.font_file)
+            _emit({"ok": True, "command": "inspect", "data": res}, as_json)
+            return 0
+
+        if cmd == "serve":
+            serve_studio(args.project_dir, host=args.host, port=args.port)
+            return 0
+
+        if cmd == "template":
+            proj = FontProject.load(args.project_dir) if args.project_dir else None
+            if args.template_cmd == "list":
+                data = list_templates(proj)
+            elif args.template_cmd == "show":
+                data = find_template(proj, args.key)
+            elif args.template_cmd == "save":
+                if args.stroke_json:
+                    stroke = json.loads(args.stroke_json)
+                    if not isinstance(stroke, dict):
+                        raise ValueError("--stroke-json must be a JSON object")
+                elif args.from_glyph:
+                    rec = proj.glyphs.get(args.from_glyph)
+                    if rec is None:
+                        raise KeyError(f"Glyph '{args.from_glyph}' not found")
+                    if rec.mode != "strokes" or not rec.strokes:
+                        raise ValueError(f"Glyph '{args.from_glyph}' has no editable strokes")
+                    idx = args.stroke_index if args.stroke_index >= 0 else len(rec.strokes) - 1
+                    if idx >= len(rec.strokes):
+                        raise ValueError(f"stroke_index {idx} out of range")
+                    stroke = json.loads(json.dumps(rec.strokes[idx], ensure_ascii=False))
+                else:
+                    raise ValueError("Provide --stroke-json or --from-glyph")
+                entry = save_user_template(proj, args.key, args.name_zh or "", stroke)
+                data = {"saved": entry, "templates_file": str((proj.root / "templates.json").resolve())}
+            elif args.template_cmd == "delete":
+                removed = delete_user_template(proj, args.key)
+                data = {"key": args.key, "deleted": removed}
+            elif args.template_cmd == "apply":
+                if not args.char and not args.apply_all_glyphs:
+                    raise ValueError("Provide --char or --apply-all-glyphs")
+                tpl = find_template(proj, args.key)
+                tpl_stroke = tpl["stroke"]
+                targets = [args.char] if not args.apply_all_glyphs else sorted(proj.glyphs.keys())
+                applied = []
+                total = 0
+                for ch in targets:
+                    rec = proj.glyphs.get(ch)
+                    if rec is None or rec.mode != "strokes":
+                        continue
+                    try:
+                        new_strokes, n = apply_template_to_glyph(
+                            rec, tpl_stroke,
+                            stroke_index=args.stroke_index,
+                            all_type=args.all_type,
+                        )
+                    except ValueError:
+                        continue  # e.g. unify mode found no matching type in this glyph
+                    rec.strokes = new_strokes
+                    proj.put_glyph(rec)
+                    applied.append({"char": ch, "replaced": n, "stroke_count": len(new_strokes)})
+                    total += n or 1
+                data = {
+                    "template": args.key,
+                    "mode": (
+                        "replace-one" if args.stroke_index is not None
+                        else "unify-all-type" if args.all_type
+                        else "append"
+                    ),
+                    "applied": applied,
+                    "total_strokes_replaced": total,
+                }
+            else:
+                raise ValueError(f"Unknown template subcommand: {args.template_cmd}")
+            _emit({"ok": True, "command": f"template.{args.template_cmd}", "data": data}, as_json)
+            return 0
+
+        if cmd == "skill":
+            if args.skill_cmd == "install":
+                data = install_skill(args.dest_dir)
+            elif args.skill_cmd == "print":
+                text = skill_text()
+                if as_json:
+                    _emit({"ok": True, "command": "skill.print", "data": {"content": text}}, True)
+                else:
+                    print(text)
+                return 0
+            else:  # manifest
+                data = skill_manifest()
+            _emit({"ok": True, "command": f"skill.{args.skill_cmd}", "data": data}, as_json)
+            return 0
+
+        raise ValueError(f"Unhandled command: {cmd}")
+    except Exception as exc:
+        _emit(
+            {
+                "ok": False,
+                "command": getattr(args, "command", None),
+                "error": {"code": type(exc).__name__, "message": str(exc)},
+            },
+            as_json=as_json,
+        )
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

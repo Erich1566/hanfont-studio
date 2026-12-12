@@ -1,0 +1,83 @@
+{
+  "char": "月",
+  "codepoint": 26376,
+  "unicode": "U+6708",
+  "glyph_name": "uni6708",
+  "advance_width": 1000,
+  "mode": "strokes",
+  "strokes": [
+    {
+      "type": "pie",
+      "p0": [
+        310,
+        165
+      ],
+      "c1": [
+        305,
+        560
+      ],
+      "p1": [
+        185,
+        885
+      ],
+      "weight": 0.95
+    },
+    {
+      "type": "hengzhegou",
+      "p0": [
+        310,
+        165
+      ],
+      "p1": [
+        735,
+        165
+      ],
+      "p2": [
+        735,
+        855
+      ],
+      "hook": [
+        635,
+        805
+      ],
+      "weight": 0.95
+    },
+    {
+      "type": "heng",
+      "p0": [
+        310,
+        410
+      ],
+      "p1": [
+        735,
+        410
+      ],
+      "weight": 0.85,
+      "serif": false
+    },
+    {
+      "type": "heng",
+      "p0": [
+        295,
+        615
+      ],
+      "p1": [
+        735,
+        615
+      ],
+      "weight": 0.85,
+      "serif": false
+    }
+  ],
+  "svg_paths": [],
+  "svg_viewbox": [
+    0.0,
+    0.0,
+    1000.0,
+    1000.0
+  ],
+  "tags": [
+    "nature",
+    "cjk"
+  ]
+}

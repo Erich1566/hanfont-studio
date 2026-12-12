@@ -1,0 +1,65 @@
+{
+  "char": "2",
+  "codepoint": 50,
+  "unicode": "U+0032",
+  "glyph_name": "uni0032",
+  "advance_width": 600,
+  "mode": "strokes",
+  "strokes": [
+    {
+      "type": "hengzhe",
+      "p0": [
+        135,
+        210
+      ],
+      "p1": [
+        465,
+        210
+      ],
+      "p2": [
+        465,
+        495
+      ],
+      "weight": 0.82
+    },
+    {
+      "type": "heng",
+      "p0": [
+        135,
+        495
+      ],
+      "p1": [
+        465,
+        495
+      ],
+      "weight": 0.8,
+      "serif": false
+    },
+    {
+      "type": "shuzhe",
+      "p0": [
+        135,
+        495
+      ],
+      "p1": [
+        135,
+        805
+      ],
+      "p2": [
+        475,
+        805
+      ],
+      "weight": 0.82
+    }
+  ],
+  "svg_paths": [],
+  "svg_viewbox": [
+    0.0,
+    0.0,
+    1000.0,
+    1000.0
+  ],
+  "tags": [
+    "digit"
+  ]
+}

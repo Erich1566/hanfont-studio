@@ -1,0 +1,73 @@
+{
+  "char": "王",
+  "codepoint": 29579,
+  "unicode": "U+738B",
+  "glyph_name": "uni738B",
+  "advance_width": 1000,
+  "mode": "strokes",
+  "strokes": [
+    {
+      "type": "heng",
+      "p0": [
+        190,
+        200
+      ],
+      "p1": [
+        810,
+        200
+      ],
+      "weight": 1.0,
+      "serif": true
+    },
+    {
+      "type": "heng",
+      "p0": [
+        240,
+        500
+      ],
+      "p1": [
+        760,
+        500
+      ],
+      "weight": 1.0,
+      "serif": true
+    },
+    {
+      "type": "shu",
+      "p0": [
+        500,
+        200
+      ],
+      "p1": [
+        500,
+        825
+      ],
+      "weight": 1.0,
+      "end": "chuilu"
+    },
+    {
+      "type": "heng",
+      "p0": [
+        120,
+        825
+      ],
+      "p1": [
+        880,
+        825
+      ],
+      "weight": 1.0,
+      "serif": true
+    }
+  ],
+  "svg_paths": [],
+  "svg_viewbox": [
+    0.0,
+    0.0,
+    1000.0,
+    1000.0
+  ],
+  "tags": [
+    "basic",
+    "cjk"
+  ]
+}

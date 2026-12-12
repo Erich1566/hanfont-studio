@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "metadata": {
+    "family_name": "HanFont Song",
+    "family_name_zh": "汉造宋体",
+    "style_name": "Regular",
+    "version": "1.000",
+    "designer": "HanFont Studio",
+    "copyright": "Created with HanFont Studio",
+    "upm": 1000,
+    "ascender": 880,
+    "descender": -120,
+    "default_advance": 1000
+  },
+  "style": {
+    "preset": "songti",
+    "h_weight": 40.0,
+    "v_weight": 98.0,
+    "serif_size": 62.0,
+    "corner_radius": 0.05,
+    "tilt_deg": 1.0,
+    "slant_deg": 0.0,
+    "face_ratio": 0.88,
+    "center_of_gravity": 0.015,
+    "contrast_taper": 0.72,
+    "stroke_press": 0.38,
+    "tracking": 0.0
+  },
+  "glyph_count": 39
+}

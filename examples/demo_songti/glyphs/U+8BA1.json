@@ -1,0 +1,87 @@
+{
+  "char": "计",
+  "codepoint": 35745,
+  "unicode": "U+8BA1",
+  "glyph_name": "uni8BA1",
+  "advance_width": 1000,
+  "mode": "strokes",
+  "strokes": [
+    {
+      "type": "dian",
+      "p0": [
+        205,
+        165
+      ],
+      "p1": [
+        315,
+        290
+      ],
+      "weight": 0.85
+    },
+    {
+      "type": "hengzhe",
+      "p0": [
+        125,
+        435
+      ],
+      "p1": [
+        285,
+        435
+      ],
+      "p2": [
+        285,
+        795
+      ],
+      "weight": 0.88
+    },
+    {
+      "type": "ti",
+      "p0": [
+        285,
+        795
+      ],
+      "p1": [
+        415,
+        675
+      ],
+      "weight": 0.82
+    },
+    {
+      "type": "heng",
+      "p0": [
+        425,
+        455
+      ],
+      "p1": [
+        895,
+        455
+      ],
+      "weight": 0.92,
+      "serif": true
+    },
+    {
+      "type": "shu",
+      "p0": [
+        665,
+        120
+      ],
+      "p1": [
+        665,
+        895
+      ],
+      "weight": 0.96,
+      "end": "xuanzhen"
+    }
+  ],
+  "svg_paths": [],
+  "svg_viewbox": [
+    0.0,
+    0.0,
+    1000.0,
+    1000.0
+  ],
+  "tags": [
+    "brand",
+    "cjk"
+  ]
+}

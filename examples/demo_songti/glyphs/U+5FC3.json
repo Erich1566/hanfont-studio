@@ -1,0 +1,77 @@
+{
+  "char": "心",
+  "codepoint": 24515,
+  "unicode": "U+5FC3",
+  "glyph_name": "uni5FC3",
+  "advance_width": 1000,
+  "mode": "strokes",
+  "strokes": [
+    {
+      "type": "dian",
+      "p0": [
+        185,
+        455
+      ],
+      "p1": [
+        125,
+        695
+      ],
+      "weight": 0.92
+    },
+    {
+      "type": "xiegou",
+      "p0": [
+        310,
+        415
+      ],
+      "c1": [
+        395,
+        805
+      ],
+      "p1": [
+        745,
+        785
+      ],
+      "hook": [
+        765,
+        650
+      ],
+      "weight": 0.95
+    },
+    {
+      "type": "dian",
+      "p0": [
+        465,
+        225
+      ],
+      "p1": [
+        585,
+        385
+      ],
+      "weight": 0.95
+    },
+    {
+      "type": "dian",
+      "p0": [
+        765,
+        395
+      ],
+      "p1": [
+        885,
+        615
+      ],
+      "weight": 0.95
+    }
+  ],
+  "svg_paths": [],
+  "svg_viewbox": [
+    0.0,
+    0.0,
+    1000.0,
+    1000.0
+  ],
+  "tags": [
+    "culture",
+    "cjk"
+  ]
+}

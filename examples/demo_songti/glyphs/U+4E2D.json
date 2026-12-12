@@ -1,0 +1,76 @@
+{
+  "char": "中",
+  "codepoint": 20013,
+  "unicode": "U+4E2D",
+  "glyph_name": "uni4E2D",
+  "advance_width": 1000,
+  "mode": "strokes",
+  "strokes": [
+    {
+      "type": "shu",
+      "p0": [
+        210,
+        315
+      ],
+      "p1": [
+        210,
+        650
+      ],
+      "weight": 0.92,
+      "end": "chuilu"
+    },
+    {
+      "type": "hengzhe",
+      "p0": [
+        210,
+        315
+      ],
+      "p1": [
+        790,
+        315
+      ],
+      "p2": [
+        790,
+        640
+      ],
+      "weight": 0.92
+    },
+    {
+      "type": "heng",
+      "p0": [
+        210,
+        620
+      ],
+      "p1": [
+        790,
+        620
+      ],
+      "weight": 0.92,
+      "serif": false
+    },
+    {
+      "type": "shu",
+      "p0": [
+        500,
+        100
+      ],
+      "p1": [
+        500,
+        910
+      ],
+      "weight": 1.0,
+      "end": "xuanzhen"
+    }
+  ],
+  "svg_paths": [],
+  "svg_viewbox": [
+    0.0,
+    0.0,
+    1000.0,
+    1000.0
+  ],
+  "tags": [
+    "basic",
+    "cjk"
+  ]
+}
