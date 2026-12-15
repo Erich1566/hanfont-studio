@@ -46,7 +46,7 @@ from hanfont.vision import extract_style_template_from_image, trace_glyphs_from_
 
 class TestHanFontV1(unittest.TestCase):
     def test_version_and_presets(self) -> None:
-        self.assertEqual(__version__, "1.1.0")
+        self.assertEqual(__version__, "1.2.0")
         self.assertEqual(len(STYLE_PRESETS), 6)
         heiti = get_preset("heiti")
         songti = get_preset("songti")
@@ -180,7 +180,7 @@ class TestHanFontV1(unittest.TestCase):
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/project") as r:
                     data = json.loads(r.read().decode("utf-8"))
                     self.assertTrue(data["ok"])
-                    self.assertEqual(data["version"], "1.1.0")
+                    self.assertEqual(data["version"], "1.2.0")
                     self.assertEqual(len(data["glyphs"]), 4)
 
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/specimen-paths?text=%E6%B0%B8%E6%98%8E") as r:
@@ -590,6 +590,109 @@ class TestHanFontV1(unittest.TestCase):
             )
             self.assertEqual(len(traced["records"]), 5)
             self.assertEqual("".join(r.char for r in traced["records"]), "天地玄黄宇")
+
+
+    def test_v12_polygon_as_basic_stroke_template_and_custom_node_count(self) -> None:
+        """v1.2.0: save vectorized polygon outline as a basic stroke template & resample strokes to exact custom node counts."""
+        from hanfont.stroke_templates import (
+            apply_template_to_glyph,
+            apply_template_to_project,
+            save_user_template,
+        )
+        from hanfont.strokes import stroke_outline_rings
+
+        with tempfile.TemporaryDirectory(prefix="hf_v12_") as tmp:
+            root = Path(tmp) / "proj"
+            proj = FontProject.create(root, preset="songti")
+            proj.put_glyphs(get_starter_glyphs("一二三十"))
+
+            # 1. Custom node count resampling on parametric strokes & polygon strokes
+            sample_heng = {"type": "heng", "p0": [200, 500], "p1": [800, 500], "weight": 1.0, "serif": True}
+            for target_n in (8, 20, 48):
+                rings = stroke_outline_rings(sample_heng, style=proj.style, samples_per_ring=target_n)
+                self.assertEqual(len(rings), 1)
+                self.assertEqual(len(rings[0]), target_n, f"Expected exact {target_n} nodes, got {len(rings[0])}")
+
+            # 2. Save a vectorized polygon outline as a 'heng' basic stroke template
+            traced_heng_poly = {
+                "type": "polygon",
+                "points": [[180, 470], [500, 462], [820, 455], [840, 515], [500, 518], [180, 520]],
+                "weight": 1.0,
+            }
+            saved = save_user_template(
+                proj,
+                key="ancient_heng_1",
+                name_zh="古籍长横",
+                stroke=traced_heng_poly,
+                target_type="heng",
+            )
+            self.assertEqual(saved["target_type"], "heng")
+            self.assertEqual(saved["node_count"], 6)
+            self.assertTrue(saved["preview_svg"].startswith("M "))
+            self.assertIn("p0", saved["stroke"])
+            self.assertIn("p1", saved["stroke"])
+            self.assertEqual(saved["stroke"]["base_type"], "heng")
+
+            # 3. Sync that vectorized polygon template across ALL 'heng' strokes in the project
+            summary = apply_template_to_project(proj, saved["stroke"])
+            self.assertGreaterEqual(summary["updated_glyphs"], 4)
+            self.assertGreaterEqual(summary["updated_strokes"], 7)
+            # Verify '一' now has a polygon stroke tagged base_type='heng' mapped to its span
+            yi_st = proj.glyphs["一"].strokes[0]
+            self.assertEqual(yi_st["type"], "polygon")
+            self.assertEqual(yi_st["base_type"], "heng")
+            self.assertEqual(len(yi_st["points"]), 6)
+
+            # 4. Verify HTTP API endpoints: /api/stroke/resample-nodes & /api/stroke-templates (save + insert)
+            handler = create_studio_handler(root)
+            srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                # Resample parametric stroke to 32 nodes
+                req1 = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/stroke/resample-nodes",
+                    data=json.dumps({"stroke": sample_heng, "node_count": 32}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req1) as r:
+                    r1 = json.loads(r.read().decode("utf-8"))
+                    self.assertTrue(r1["ok"])
+                    self.assertEqual(r1["node_count"], 32)
+                    self.assertEqual(r1["stroke"]["type"], "polygon")
+                    self.assertEqual(r1["stroke"]["base_type"], "heng")
+                    self.assertEqual(len(r1["stroke"]["points"]), 32)
+
+                # Downsample that 32-node polygon to 12 nodes
+                req2 = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/stroke/resample-nodes",
+                    data=json.dumps({"stroke": r1["stroke"], "node_count": 12}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req2) as r:
+                    r2 = json.loads(r.read().decode("utf-8"))
+                    self.assertTrue(r2["ok"])
+                    self.assertEqual(r2["node_count"], 12)
+                    self.assertEqual(len(r2["stroke"]["points"]), 12)
+
+                # Insert saved polygon template into glyph '十'
+                before_cnt = len(proj.glyphs["十"].strokes)
+                req3 = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/stroke-templates",
+                    data=json.dumps({"action": "insert", "key": "ancient_heng_1", "char": "十"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req3) as r:
+                    r3 = json.loads(r.read().decode("utf-8"))
+                    self.assertTrue(r3["ok"])
+                    self.assertEqual(len(r3["glyph"]["strokes"]), before_cnt + 1)
+            finally:
+                srv.shutdown()
+                srv.server_close()
 
 
 if __name__ == "__main__":

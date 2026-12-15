@@ -1,4 +1,4 @@
-# HanFont Studio (汉造字) v1.1.0 — AI Agent 标准化作业规范 (AGENT_SKILL)
+# HanFont Studio (汉造字) v1.2.0 — AI Agent 标准化作业规范 (AGENT_SKILL)
 
 `hanfont` 是一个本地优先、面向 AI Agent 设计的命令行中文字体设计系统。本规范定义 **确定性、反随意化** 的执行流程，确保 Agent 在处理 PDF、网页、图片取字、字风提取与字库编译时具备稳定、可复核的工业级质量。
 

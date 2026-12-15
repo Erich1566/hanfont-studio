@@ -136,17 +136,120 @@ def _write_user_templates(project: FontProject, templates: Dict[str, Dict[str, A
     tmp.replace(tf)
 
 
-def save_user_template(project: FontProject, key: str, name_zh: str, stroke: Dict[str, Any]) -> Dict[str, Any]:
+def _compute_polygon_anchors(
+    points: List[List[float]],
+    target_type: Optional[str] = None,
+) -> Tuple[List[float], List[float]]:
+    """Compute canonical principal-axis start/end anchors (p0, p1) for a vectorized polygon outline."""
+    pts = [(float(p[0]), float(p[1])) for p in points if _is_pt(p)]
+    if len(pts) < 2:
+        return ([200.0, 500.0], [800.0, 500.0])
+
+    cx = sum(p[0] for p in pts) / len(pts)
+    cy = sum(p[1] for p in pts) / len(pts)
+    sxx = sum((p[0] - cx) ** 2 for p in pts)
+    syy = sum((p[1] - cy) ** 2 for p in pts)
+    sxy = sum((p[0] - cx) * (p[1] - cy) for p in pts)
+
+    # Principal eigenvector of 2x2 covariance matrix
+    theta = 0.5 * math.atan2(2.0 * sxy, sxx - syy)
+    vx, vy = math.cos(theta), math.sin(theta)
+
+    # Orient principal axis consistently with Chinese stroke writing direction
+    tt = (target_type or "").lower()
+    if tt in ("heng", "ti", "henggou", "hengzhe", "hengzhegou"):
+        if vx < 0:
+            vx, vy = -vx, -vy
+    elif tt in ("shu", "shugou", "shuzhe", "shuwangou"):
+        if vy < 0:
+            vx, vy = -vx, -vy
+    elif tt == "pie":
+        # Top-right to bottom-left: prefer vy > 0 (or vx < 0)
+        if vy < 0 or (abs(vy) < 0.2 and vx > 0):
+            vx, vy = -vx, -vy
+    elif tt in ("na", "dian", "xiegou"):
+        # Top-left to bottom-right: prefer vx + vy > 0
+        if (vx + vy) < 0:
+            vx, vy = -vx, -vy
+    else:
+        # Default natural direction: left-to-right if mostly horizontal, else top-to-bottom
+        if abs(vx) >= abs(vy):
+            if vx < 0:
+                vx, vy = -vx, -vy
+        elif vy < 0:
+            vx, vy = -vx, -vy
+
+    projs = [(p[0] - cx) * vx + (p[1] - cy) * vy for p in pts]
+    t_min, t_max = min(projs), max(projs)
+    p0 = [round(cx + vx * t_min, 1), round(cy + vy * t_min, 1)]
+    p1 = [round(cx + vx * t_max, 1), round(cy + vy * t_max, 1)]
+    return p0, p1
+
+
+def _polygon_preview_svg(points: List[List[float]], box_size: float = 100.0, pad: float = 10.0) -> str:
+    """Build a normalized mini SVG path `d` in 0..box_size for UI thumbnail previews."""
+    pts = [(float(p[0]), float(p[1])) for p in points if _is_pt(p)]
+    if len(pts) < 3:
+        return ""
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
+    w = max(1.0, max_x - min_x)
+    h = max(1.0, max_y - min_y)
+    inner = box_size - 2.0 * pad
+    scale = min(inner / w, inner / h)
+    ox = (box_size - w * scale) * 0.5
+    oy = (box_size - h * scale) * 0.5
+    mapped = [((x - min_x) * scale + ox, (y - min_y) * scale + oy) for x, y in pts]
+    parts = [f"M {mapped[0][0]:.1f} {mapped[0][1]:.1f}"]
+    for x, y in mapped[1:]:
+        parts.append(f"L {x:.1f} {y:.1f}")
+    parts.append("Z")
+    return " ".join(parts)
+
+
+def save_user_template(
+    project: FontProject,
+    key: str,
+    name_zh: str,
+    stroke: Dict[str, Any],
+    target_type: Optional[str] = None,
+    desc: Optional[str] = None,
+) -> Dict[str, Any]:
     key = str(key).strip()
     if not key:
         raise ValueError("Template key must not be empty")
     if not isinstance(stroke, dict) or not stroke.get("type"):
         raise ValueError("Stroke payload must be an object with a 'type' field")
+
+    st_copy = json.loads(json.dumps(stroke, ensure_ascii=False))
+    st_type = str(st_copy.get("type", "")).lower()
+    eff_target = str(target_type or st_copy.get("base_type") or st_type).strip().lower()
+    preview_svg = ""
+    node_count = 0
+
+    if st_type == "polygon" and isinstance(st_copy.get("points"), list) and len(st_copy["points"]) >= 3:
+        node_count = len(st_copy["points"])
+        if eff_target and eff_target != "polygon":
+            st_copy["base_type"] = eff_target
+        if not (_is_pt(st_copy.get("p0")) and _is_pt(st_copy.get("p1"))):
+            ap0, ap1 = _compute_polygon_anchors(st_copy["points"], target_type=eff_target)
+            st_copy["p0"] = ap0
+            st_copy["p1"] = ap1
+        preview_svg = _polygon_preview_svg(st_copy["points"])
+        default_desc = f"矢量化轮廓模板 · {node_count} 节点（可相似缩放套用）"
+    else:
+        default_desc = "用户自定义参数模板"
+
     entry = {
         "key": key,
         "name_zh": str(name_zh or key).strip() or key,
-        "desc": "用户自定义模板",
-        "stroke": json.loads(json.dumps(stroke, ensure_ascii=False)),
+        "target_type": eff_target or st_type,
+        "node_count": node_count,
+        "preview_svg": preview_svg,
+        "desc": str(desc).strip() if desc else default_desc,
+        "stroke": st_copy,
     }
     templates = load_user_templates(project)
     templates[key] = entry
@@ -216,15 +319,61 @@ def _similarity_map_point(
     return [round(nx, 1), round(ny, 1)]
 
 
+def _target_anchor_pair(stroke: Dict[str, Any], preferred_type: Optional[str] = None) -> Optional[Tuple[List[float], List[float]]]:
+    """Extract canonical (p0, p1) span from either a parametric stroke or a polygon outline."""
+    if _is_pt(stroke.get("p0")) and _is_pt(stroke.get("p2")):
+        return ([float(c) for c in stroke["p0"]], [float(c) for c in stroke["p2"]])
+    if _is_pt(stroke.get("p0")) and _is_pt(stroke.get("p1")):
+        return ([float(c) for c in stroke["p0"]], [float(c) for c in stroke["p1"]])
+    if str(stroke.get("type", "")).lower() == "polygon" and isinstance(stroke.get("points"), list) and len(stroke["points"]) >= 3:
+        return _compute_polygon_anchors(stroke["points"], target_type=preferred_type or stroke.get("base_type"))
+    return None
+
+
+def _template_match_type(template_stroke: Dict[str, Any]) -> str:
+    bt = str(template_stroke.get("base_type", "")).strip().lower()
+    if bt and bt != "polygon":
+        return bt
+    return str(template_stroke.get("type", "")).strip().lower()
+
+
+def _stroke_matches_type(stroke: Dict[str, Any], match_type: str) -> bool:
+    st_type = str(stroke.get("type", "")).strip().lower()
+    st_base = str(stroke.get("base_type", "")).strip().lower()
+    return st_type == match_type or (bool(st_base) and st_base == match_type)
+
+
 def _map_template_to_target(template_stroke: Dict[str, Any], target_stroke: Dict[str, Any]) -> Dict[str, Any]:
-    """Transfer a template stroke's gesture/style onto a target stroke while preserving
-    the target's anchor span (p0->p1, or p0->p1->p2 for 2-segment corners) and weight."""
+    """Transfer a template stroke's gesture/style (parametric OR vectorized polygon outline)
+    onto a target stroke while preserving the target's anchor span and weight."""
     merged = json.loads(json.dumps(template_stroke, ensure_ascii=False))
     merged["weight"] = target_stroke.get("weight", template_stroke.get("weight", 1.0))
     if "serif" in target_stroke and "serif" not in template_stroke:
         merged["serif"] = target_stroke["serif"]
     if "end" in target_stroke and "end" not in template_stroke:
         merged["end"] = target_stroke["end"]
+
+    # Polygon outline template (e.g. saved from vectorized ancient-book glyph or custom-node stroke)
+    if str(template_stroke.get("type", "")).lower() == "polygon" and isinstance(template_stroke.get("points"), list):
+        match_type = _template_match_type(template_stroke)
+        src_pair = _target_anchor_pair(template_stroke, preferred_type=match_type)
+        dst_pair = _target_anchor_pair(target_stroke, preferred_type=match_type)
+        if src_pair and dst_pair:
+            sp0, sp1 = src_pair
+            dp0, dp1 = dst_pair
+            merged["points"] = [
+                _similarity_map_point([float(p[0]), float(p[1])], sp0, sp1, dp0, dp1)
+                for p in template_stroke["points"]
+                if _is_pt(p)
+            ]
+            merged["p0"] = [round(dp0[0], 1), round(dp0[1], 1)]
+            merged["p1"] = [round(dp1[0], 1), round(dp1[1], 1)]
+            target_bt = str(target_stroke.get("base_type") or target_stroke.get("type") or "").lower()
+            if target_bt and target_bt != "polygon":
+                merged["base_type"] = target_bt
+            elif match_type and match_type != "polygon":
+                merged["base_type"] = match_type
+        return merged
 
     # Two-segment corner strokes (p0 -> p1 -> p2): map each segment independently!
     if _is_pt(template_stroke.get("p0")) and _is_pt(template_stroke.get("p1")) and _is_pt(template_stroke.get("p2")):
@@ -287,7 +436,7 @@ def apply_template_to_strokes(
     if not isinstance(strokes, list):
         raise ValueError("strokes must be a JSON array")
     new_list = [json.loads(json.dumps(s, ensure_ascii=False)) for s in strokes]
-    tpl_type = str(template_stroke.get("type", ""))
+    match_type = _template_match_type(template_stroke)
 
     if stroke_index is not None:
         idx = int(stroke_index)
@@ -299,12 +448,12 @@ def apply_template_to_strokes(
     if all_type:
         count = 0
         for i, target in enumerate(new_list):
-            if str(target.get("type", "")) != tpl_type:
+            if not _stroke_matches_type(target, match_type):
                 continue
             new_list[i] = _map_template_to_target(template_stroke, target)
             count += 1
         if count == 0:
-            raise ValueError(f"No strokes of type '{tpl_type}' found to replace")
+            raise ValueError(f"No strokes of type '{match_type}' found to replace")
         return new_list, count
 
     new_list.append(json.loads(json.dumps(template_stroke, ensure_ascii=False)))
@@ -327,14 +476,14 @@ def apply_template_to_project(
     template_stroke: Dict[str, Any],
 ) -> Dict[str, Any]:
     """Sync a stroke template across ALL stroke-mode glyphs in the entire font project."""
-    tpl_type = str(template_stroke.get("type", ""))
+    tpl_type = _template_match_type(template_stroke)
     updated_chars: List[str] = []
     total_strokes = 0
     changed_records: List[GlyphRecord] = []
     for ch, rec in project.glyphs.items():
         if rec.mode != "strokes":
             continue
-        if not any(str(s.get("type", "")) == tpl_type for s in rec.strokes):
+        if not any(_stroke_matches_type(s, tpl_type) for s in rec.strokes):
             continue
         new_strokes, count = apply_template_to_strokes(rec.strokes, template_stroke, all_type=True)
         if count > 0:

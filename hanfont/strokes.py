@@ -1519,47 +1519,91 @@ def flatten_contour(contour: Contour, step: float = 24.0) -> List[Point]:
     return pts
 
 
-def densify_ring(points: Sequence[Point], target_n: int = 24) -> List[Point]:
-    """Ensure a ring has roughly `target_n` points by subdividing longest edges."""
-    ring = list(points)
+def _ring_turn_angle_deg(a: Point, p: Point, b: Point) -> float:
+    v1x, v1y = p[0] - a[0], p[1] - a[1]
+    v2x, v2y = b[0] - p[0], b[1] - p[1]
+    l1 = math.hypot(v1x, v1y)
+    l2 = math.hypot(v2x, v2y)
+    if l1 < 1e-6 or l2 < 1e-6:
+        return 0.0
+    cos_a = max(-1.0, min(1.0, (v1x * v2x + v1y * v2y) / (l1 * l2)))
+    return math.degrees(math.acos(cos_a))
+
+
+def resample_ring_exact(points: Sequence[Point], target_n: int = 24) -> List[Point]:
+    """Resample a closed polygon ring to EXACTLY `target_n` nodes (4..160),
+    subdividing longest edges when upsampling and using corner-preserving
+    Visvalingam-Whyatt reduction when downsampling."""
+    ring: List[Point] = [(float(p[0]), float(p[1])) for p in points]
     if len(ring) < 3:
         return ring
-    while len(ring) < target_n:
-        lens = [_dist(ring[i], ring[(i + 1) % len(ring)]) for i in range(len(ring))]
-        order = sorted(range(len(ring)), key=lambda i: lens[i], reverse=True)
+    target = max(4, min(160, int(target_n)))
+
+    # Upsample by subdividing longest edges until reaching exact target
+    while len(ring) < target:
+        n = len(ring)
+        lens = [_dist(ring[i], ring[(i + 1) % n]) for i in range(n)]
+        order = sorted(range(n), key=lambda i: lens[i], reverse=True)
         inserts = set()
         for i in order:
-            if len(ring) + len(inserts) >= target_n:
+            if len(ring) + len(inserts) >= target:
                 break
             inserts.add(i)
         new_ring: List[Point] = []
-        for i in range(len(ring)):
+        for i in range(n):
             new_ring.append(ring[i])
             if i in inserts:
-                a, b = ring[i], ring[(i + 1) % len(ring)]
+                a, b = ring[i], ring[(i + 1) % n]
                 new_ring.append(((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5))
         ring = new_ring
-    return ring
+
+    # Downsample by iteratively removing lowest corner-weighted triangle area
+    while len(ring) > target:
+        n = len(ring)
+        best_i = 0
+        best_cost = float("inf")
+        for i in range(n):
+            a = ring[(i - 1) % n]
+            p = ring[i]
+            b = ring[(i + 1) % n]
+            area = 0.5 * abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]))
+            turn = _ring_turn_angle_deg(a, p, b)
+            cost = area * (1.0 + (turn / 55.0) ** 2)
+            if cost < best_cost:
+                best_cost = cost
+                best_i = i
+        ring.pop(best_i)
+
+    return [(round(x, 1), round(y, 1)) for x, y in ring]
+
+
+def densify_ring(points: Sequence[Point], target_n: int = 24) -> List[Point]:
+    """Backward-compatible alias that resamples a ring to exact `target_n` points."""
+    return resample_ring_exact(points, target_n=target_n)
 
 
 def stroke_outline_rings(
     stroke: Dict[str, Any],
     style: FontStyle,
     samples_per_ring: int = 20,
-    step: float = 28.0,
+    step: float = 16.0,
+    style_template: Optional[Dict[str, Any]] = None,
 ) -> List[List[Point]]:
-    """Compute editable boundary rings for one parametric stroke."""
+    """Compute editable boundary rings with exact `samples_per_ring` nodes for any stroke."""
     st_type = str(stroke.get("type", "")).lower()
+    if st_type == "polygon" and isinstance(stroke.get("points"), list) and len(stroke["points"]) >= 3:
+        pts = [(float(p[0]), float(p[1])) for p in stroke["points"]]
+        return [resample_ring_exact(pts, target_n=samples_per_ring)]
     fn = STROKE_DISPATCH.get(st_type)
     if fn is None:
         return []
-    contours = fn(stroke, style)
+    contours = fn(stroke, style, style_template=style_template)
     rings: List[List[Point]] = []
     for contour in contours:
         flat = flatten_contour(contour, step=step)
         if len(flat) < 3:
             continue
-        rings.append(densify_ring(flat, samples_per_ring))
+        rings.append(resample_ring_exact(flat, target_n=samples_per_ring))
     return rings
 
 

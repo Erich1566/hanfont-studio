@@ -373,7 +373,7 @@
     <div class="seal">汉</div>
     <div>
       <span class="brand-title">汉造字 · HanFont Studio</span>
-      <span class="ver-pill" id="versionPill">v1.1.0</span>
+      <span class="ver-pill" id="versionPill">v1.2.0</span>
     </div>
     <button class="meta-btn" id="btnEditMeta" title="点击修改字体中英文名称与作者">
       <strong id="metaNameZh">汉造宋体</strong>
@@ -545,6 +545,11 @@
             <option value="xiegou">斜钩</option>
           </select>
           <button class="sm primary" id="btnQuickAddStroke">+ 加一笔</button>
+          <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--ink-soft);cursor:pointer;margin-left:2px;" title="勾选后新加的笔画将直接展开为指定数量的可拖动轮廓节点">
+            <input type="checkbox" id="chkAddCustomNodes" />
+            <span>自定义节点</span>
+          </label>
+          <input type="number" id="inpAddNodeCount" min="4" max="120" value="20" style="width:50px;padding:2px 4px;font-size:11px;text-align:center;" title="自定义节点数量 (4–120)" />
           <button class="sm" id="btnQuickDelStroke" style="color:var(--accent);" title="删除当前选中笔画/轮廓 (Delete)">删选中笔</button>
         </div>
         <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
@@ -661,15 +666,55 @@
             • <strong>双击轮廓边</strong>加点，<strong>右键节点</strong>快删单点，拖动轮廓内部整体平移
           </div>
         </div>
-        <div class="slider-row">
+        <div id="customNodeBox" style="margin-top:8px;padding:8px 9px;border-radius:6px;border:1px solid var(--line);background:#fdfbf6;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+            <span style="font-size:12px;font-weight:600;color:var(--ink);">自定义节点数量</span>
+            <div style="display:flex;align-items:center;gap:4px;">
+              <input type="number" id="inpCustomNodeCount" min="4" max="120" value="20" style="width:54px;padding:2px 5px;font-size:12px;text-align:center;" />
+              <span style="font-size:11px;color:var(--ink-mute);">点</span>
+            </div>
+          </div>
+          <input type="range" id="rngCustomNodeCount" min="4" max="120" step="1" value="20" style="width:100%;margin-bottom:6px;" />
+          <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+            <div style="display:flex;gap:4px;">
+              <button class="sm ghost btn-node-preset" data-n="12" style="padding:1px 6px;font-size:11px;">12</button>
+              <button class="sm ghost btn-node-preset" data-n="20" style="padding:1px 6px;font-size:11px;">20</button>
+              <button class="sm ghost btn-node-preset" data-n="32" style="padding:1px 6px;font-size:11px;">32</button>
+              <button class="sm ghost btn-node-preset" data-n="48" style="padding:1px 6px;font-size:11px;">48</button>
+            </div>
+            <button class="sm teal" id="btnApplyCustomNodes">转为 20 个可调节点</button>
+          </div>
+        </div>
+        <div class="slider-row" style="margin-top:8px;">
           <div class="slider-head">
             <span>局部粗细系数 (weight)</span>
             <span class="slider-val" id="valStrokeWeight">1.00</span>
           </div>
           <input type="range" id="rngStrokeWeight" min="0.55" max="1.45" step="0.02" value="1.0" />
         </div>
+        <div id="polyTplCategoryRow" style="display:none;margin-top:8px;padding:7px 9px;border-radius:6px;border:1px dashed rgba(31,111,109,0.35);background:var(--teal-soft);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span style="font-size:11px;font-weight:600;color:var(--teal);white-space:nowrap;">归类为基础笔画</span>
+            <select id="selPolyBaseType" style="flex:1;padding:3px 6px;font-size:12px;">
+              <option value="heng">横 (heng)</option>
+              <option value="shu">竖 (shu)</option>
+              <option value="pie">撇 (pie)</option>
+              <option value="na">捺 (na)</option>
+              <option value="dian">点 (dian)</option>
+              <option value="ti">提 (ti)</option>
+              <option value="hengzhe">横折 (hengzhe)</option>
+              <option value="shuzhe">竖折 (shuzhe)</option>
+              <option value="shugou">竖钩 (shugou)</option>
+              <option value="henggou">横钩 (henggou)</option>
+              <option value="hengzhegou">横折钩 (hengzhegou)</option>
+              <option value="shuwangou">竖弯钩 (shuwangou)</option>
+              <option value="xiegou">斜钩 (xiegou)</option>
+              <option value="polygon">自由轮廓 (不限类型)</option>
+            </select>
+          </div>
+        </div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
-          <button class="sm" id="btnSaveAsTpl">存为笔画模板</button>
+          <button class="sm primary" id="btnSaveAsTpl">存为基础笔画模板</button>
           <button class="sm teal" id="btnSyncAllProject">一键同步整库同类笔画</button>
         </div>
       </div>
@@ -1970,7 +2015,8 @@ function renderStrokeList() {
     return;
   }
   box.innerHTML = g.strokes.map((st, idx) => {
-    const nm = STROKE_NAMES_ZH[st.type] || st.type;
+    const baseLbl = st.base_type && st.base_type !== "polygon" ? `·${STROKE_NAMES_ZH[st.base_type] || st.base_type}` : "";
+    const nm = (STROKE_NAMES_ZH[st.type] || st.type) + baseLbl;
     const meta = st.type === "polygon"
       ? `${(st.points || []).length} 节点`
       : `粗细 ${(st.weight ?? 1.0).toFixed(2)}`;
@@ -2010,8 +2056,38 @@ function renderStrokeList() {
     document.getElementById("selectedStrokeTitle").textContent = isPoly ? "当前选中轮廓编辑" : "当前选中笔画精调";
     document.getElementById("polyEditHint").style.display = isPoly ? "block" : "none";
     document.getElementById("rngStrokeWeight").closest(".slider-row").style.display = isPoly ? "none" : "flex";
-    document.getElementById("btnSaveAsTpl").style.display = isPoly ? "none" : "inline-flex";
-    document.getElementById("btnSyncAllProject").style.display = isPoly ? "none" : "inline-flex";
+
+    // Sync custom node count controls for both parametric & polygon strokes
+    const curNodeN = isPoly && Array.isArray(selSt.points)
+      ? Math.max(4, Math.min(120, selSt.points.length))
+      : Math.max(4, Math.min(120, parseInt(document.getElementById("inpAddNodeCount").value, 10) || 20));
+    document.getElementById("rngCustomNodeCount").value = curNodeN;
+    document.getElementById("inpCustomNodeCount").value = curNodeN;
+    document.getElementById("btnApplyCustomNodes").textContent = isPoly
+      ? `重采样为 ${curNodeN} 个节点`
+      : `转为 ${curNodeN} 个可调节点`;
+
+    // Show basic-stroke category selector for polygon outlines so they can be saved as reusable basic templates
+    const catRow = document.getElementById("polyTplCategoryRow");
+    catRow.style.display = isPoly ? "block" : "none";
+    if (isPoly) {
+      let guessed = selSt.base_type || "";
+      if (!guessed && Array.isArray(selSt.points) && selSt.points.length >= 3) {
+        const xs = selSt.points.map(p => p[0]);
+        const ys = selSt.points.map(p => p[1]);
+        const bw = Math.max(...xs) - Math.min(...xs);
+        const bh = Math.max(...ys) - Math.min(...ys);
+        if (bw > bh * 1.65) guessed = "heng";
+        else if (bh > bw * 1.65) guessed = "shu";
+        else if (Math.max(bw, bh) < 180) guessed = "dian";
+        else guessed = "heng";
+      }
+      document.getElementById("selPolyBaseType").value = guessed || "heng";
+    }
+
+    document.getElementById("btnSaveAsTpl").style.display = "inline-flex";
+    document.getElementById("btnSaveAsTpl").textContent = isPoly ? "存为基础笔画模板" : "存为笔画模板";
+    document.getElementById("btnSyncAllProject").style.display = "inline-flex";
   } else {
     selCard.style.display = "none";
   }
@@ -2025,13 +2101,13 @@ document.getElementById("rngStrokeWeight").addEventListener("input", e => {
   refreshCurrentGlyphPreview();
 });
 
-function addStrokeOfType(key) {
+async function addStrokeOfType(key) {
   if (!state.currentGlyph) return;
   if (state.currentGlyph.mode !== "strokes") {
     return toast("请先点击「转为可拖动节点」后再添加笔画");
   }
   const factory = DEFAULT_STROKE_PRESETS[key] || DEFAULT_STROKE_PRESETS.heng;
-  const st = factory();
+  let st = factory();
   // Slight offset so consecutive added strokes don't stack invisibly
   const offset = (state.currentGlyph.strokes.length % 5) * 18 - 36;
   for (const k of PARAM_POINT_KEYS) {
@@ -2042,16 +2118,91 @@ function addStrokeOfType(key) {
       ];
     }
   }
+
+  const useCustomNodes = document.getElementById("chkAddCustomNodes")?.checked;
+  const customN = Math.max(4, Math.min(120, parseInt(document.getElementById("inpAddNodeCount")?.value, 10) || 20));
+  if (useCustomNodes) {
+    try {
+      const res = await api("/api/stroke/resample-nodes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stroke: st, node_count: customN })
+      });
+      if (res.stroke) st = res.stroke;
+    } catch (err) {
+      toast("自定义节点展开失败: " + err.message);
+      return;
+    }
+  }
+
   pushUndo();
   state.currentGlyph.strokes.push(st);
   state.selectedStroke = state.currentGlyph.strokes.length - 1;
+  state.selectedNodes.clear();
   state.showHandles = true;
   document.getElementById("rawJsonBox").value = JSON.stringify(state.currentGlyph.strokes, null, 2);
   renderStrokeList();
   renderHandlesLayer();
   refreshCurrentGlyphPreview();
-  toast("已添加「" + (STROKE_NAMES_ZH[key] || key) + "」（可直接在画布拖动整体位置）");
+  toast(useCustomNodes
+    ? `已添加「${STROKE_NAMES_ZH[key] || key}」并展开为 ${customN} 个可调节点`
+    : `已添加「${STROKE_NAMES_ZH[key] || key}」（可直接在画布拖动整体位置）`);
 }
+
+// Custom node count slider / input / presets for currently selected stroke
+function syncCustomNodeInputs(val) {
+  const n = Math.max(4, Math.min(120, parseInt(val, 10) || 20));
+  document.getElementById("rngCustomNodeCount").value = n;
+  document.getElementById("inpCustomNodeCount").value = n;
+  const g = state.currentGlyph;
+  const isPoly = g && state.selectedStroke >= 0 && g.strokes[state.selectedStroke]?.type === "polygon";
+  document.getElementById("btnApplyCustomNodes").textContent = isPoly
+    ? `重采样为 ${n} 个节点`
+    : `转为 ${n} 个可调节点`;
+}
+document.getElementById("rngCustomNodeCount").addEventListener("input", e => syncCustomNodeInputs(e.target.value));
+document.getElementById("inpCustomNodeCount").addEventListener("input", e => syncCustomNodeInputs(e.target.value));
+document.querySelectorAll(".btn-node-preset").forEach(btn => {
+  btn.addEventListener("click", () => syncCustomNodeInputs(btn.dataset.n));
+});
+document.getElementById("btnApplyCustomNodes").addEventListener("click", async () => {
+  const g = state.currentGlyph;
+  if (!g || g.mode !== "strokes" || state.selectedStroke < 0) return;
+  const st = g.strokes[state.selectedStroke];
+  if (!st) return;
+  const targetN = Math.max(4, Math.min(120, parseInt(document.getElementById("inpCustomNodeCount").value, 10) || 20));
+  try {
+    const res = await api("/api/stroke/resample-nodes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stroke: st, node_count: targetN })
+    });
+    if (!res.stroke) return;
+    pushUndo();
+    g.strokes[state.selectedStroke] = res.stroke;
+    state.selectedNodes.clear();
+    state.showHandles = true;
+    document.getElementById("rawJsonBox").value = JSON.stringify(g.strokes, null, 2);
+    renderStrokeList();
+    renderHandlesLayer();
+    refreshCurrentGlyphPreview();
+    toast(`已更新为 ${res.node_count} 个可调节点（可按 Ctrl+Z 撤销）`);
+  } catch (err) {
+    toast("节点重采样失败: " + err.message);
+  }
+});
+
+document.getElementById("selPolyBaseType").addEventListener("change", e => {
+  const g = state.currentGlyph;
+  if (!g || state.selectedStroke < 0) return;
+  const st = g.strokes[state.selectedStroke];
+  if (!st || st.type !== "polygon") return;
+  const val = e.target.value;
+  if (val === "polygon") delete st.base_type;
+  else st.base_type = val;
+  document.getElementById("rawJsonBox").value = JSON.stringify(g.strokes, null, 2);
+  renderStrokeList();
+});
 
 function deleteStrokeAt(idx) {
   if (!state.currentGlyph || state.currentGlyph.mode !== "strokes") return;
@@ -2094,25 +2245,34 @@ document.getElementById("btnQuickDelStroke").addEventListener("click", () => {
 
 document.getElementById("btnSaveAsTpl").addEventListener("click", async () => {
   if (state.selectedStroke < 0 || !state.currentGlyph) return;
-  const st = state.currentGlyph.strokes[state.selectedStroke];
-  const nm = prompt("为这个笔画模板命名（如：我的宋体长横）", (STROKE_NAMES_ZH[st.type] || st.type) + "模板");
+  const st = JSON.parse(JSON.stringify(state.currentGlyph.strokes[state.selectedStroke]));
+  const isPoly = st.type === "polygon";
+  const targetType = isPoly ? (document.getElementById("selPolyBaseType").value || "polygon") : st.type;
+  if (isPoly && targetType !== "polygon") st.base_type = targetType;
+  const typeLabel = STROKE_NAMES_ZH[targetType] || targetType;
+  const defaultName = isPoly ? `古籍${typeLabel}轮廓` : `${typeLabel}模板`;
+  const nm = prompt("为这个基础笔画模板命名（如：明刻本长横、手写竖钩）", defaultName);
   if (!nm) return;
-  const key = st.type + "_" + Date.now().toString(36);
+  const key = targetType + "_" + Date.now().toString(36);
   try {
     await api("/api/stroke-templates", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "save", key, name_zh: nm, stroke: st })
+      body: JSON.stringify({ action: "save", key, name_zh: nm, target_type: targetType, stroke: st })
     });
     await loadTemplatesUI();
     switchTab("templates");
-    toast("已保存自定义模板「" + nm + "」");
+    toast(`已存为基础笔画模板「${nm}」（归类：${typeLabel}）`);
   } catch (err) { toast(err.message); }
 });
 
 document.getElementById("btnSyncAllProject").addEventListener("click", async () => {
   if (state.selectedStroke < 0 || !state.currentGlyph) return;
-  const st = state.currentGlyph.strokes[state.selectedStroke];
+  const st = JSON.parse(JSON.stringify(state.currentGlyph.strokes[state.selectedStroke]));
+  if (st.type === "polygon") {
+    const tt = document.getElementById("selPolyBaseType").value;
+    if (tt && tt !== "polygon") st.base_type = tt;
+  }
   try {
     const res = await api("/api/stroke-templates", {
       method: "POST",
@@ -2131,20 +2291,33 @@ async function loadTemplatesUI() {
   const uBox = document.getElementById("userTplList");
   const bBox = document.getElementById("builtinTplList");
 
-  const renderCard = (t, isUser) => `
+  const renderCard = (t, isUser) => {
+    const catKey = t.target_type || t.stroke.base_type || t.stroke.type;
+    const catLabel = STROKE_NAMES_ZH[catKey] || catKey;
+    const thumbHtml = t.preview_svg
+      ? `<svg viewBox="0 0 100 100" width="38" height="38" style="flex:0 0 38px;border:1px solid var(--line);border-radius:5px;background:#fffdf9;"><path d="${t.preview_svg}" fill="#1e1c1a" /></svg>`
+      : "";
+    return `
     <div class="tpl-item">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <strong>${t.name_zh} <span style="font-weight:400;color:var(--ink-mute);">(${STROKE_NAMES_ZH[t.stroke.type] || t.stroke.type})</span></strong>
-        ${isUser ? `<button class="sm ghost" data-del="${t.key}" style="color:var(--accent);">删</button>` : ""}
+      <div style="display:flex;gap:8px;align-items:flex-start;">
+        ${thumbHtml}
+        <div style="flex:1;min-width:0;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+            <strong style="font-size:12px;">${t.name_zh} <span style="font-weight:400;color:var(--teal);font-size:11px;">[归类:${catLabel}]</span></strong>
+            ${isUser ? `<button class="sm ghost" data-del="${t.key}" style="color:var(--accent);padding:0 5px;">删</button>` : ""}
+          </div>
+          <div style="font-size:11px;color:var(--ink-mute);margin-top:2px;">${t.desc || ""}</div>
+        </div>
       </div>
-      <div style="font-size:11px;color:var(--ink-mute);">${t.desc || ""}</div>
-      <div style="display:flex;gap:5px;flex-wrap:wrap;">
+      <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:2px;">
+        <button class="sm primary" data-ins-one="${t.key}">+ 插入本字</button>
         <button class="sm" data-app-one="${t.key}">替换选中笔</button>
         <button class="sm" data-app-glyph="${t.key}">统一本字</button>
         <button class="sm teal" data-app-proj="${t.key}">同步整库</button>
       </div>
     </div>
   `;
+  };
 
   uBox.innerHTML = data.user.length
     ? data.user.map(t => renderCard(t, true)).join("")
@@ -2159,6 +2332,24 @@ async function loadTemplatesUI() {
       });
       await loadTemplatesUI();
       toast("已删除模板");
+    }));
+    root.querySelectorAll("[data-ins-one]").forEach(btn => btn.addEventListener("click", async () => {
+      if (!state.currentChar) return;
+      try {
+        const res = await api("/api/stroke-templates", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "insert", key: btn.dataset.insOne, char: state.currentChar })
+        });
+        if (res.glyph) {
+          state.currentGlyph = res.glyph;
+          state.selectedStroke = typeof res.stroke_index === "number" ? res.stroke_index : (res.glyph.strokes.length - 1);
+          state.selectedNodes.clear();
+          document.getElementById("rawJsonBox").value = JSON.stringify(state.currentGlyph.strokes, null, 2);
+        }
+        switchTab("strokes");
+        renderStrokeList(); renderHandlesLayer(); refreshCurrentGlyphPreview(); refreshSpecimen();
+        toast("已将笔画模板插入当前字（可拖动平移或调节点）");
+      } catch (err) { toast(err.message); }
     }));
     root.querySelectorAll("[data-app-one]").forEach(btn => btn.addEventListener("click", async () => {
       if (state.selectedStroke < 0) return toast("请先在画布中选中要替换的笔画");

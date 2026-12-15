@@ -4,13 +4,13 @@
 
 **本地智能中文字体设计系统 · 让普通人也能做出出版级中文字库，让 AI Agent 原生驱动造字流水线**
 
-[![Version](https://img.shields.io/badge/release-v1.1.0-b83b2a?style=flat-square)](https://github.com/Erich1566/hanfont-studio/releases)
+[![Version](https://img.shields.io/badge/release-v1.2.0-b83b2a?style=flat-square)](https://github.com/Erich1566/hanfont-studio/releases)
 [![Build Windows EXE](https://img.shields.io/github/actions/workflow/status/Erich1566/hanfont-studio/build-exe.yml?label=Windows%20EXE&style=flat-square)](https://github.com/Erich1566/hanfont-studio/actions/workflows/build-exe.yml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-1f6f6d?style=flat-square)](https://www.python.org/)
 [![Formats](https://img.shields.io/badge/output-TTF%20%7C%20OTF%20%7C%20WOFF2-2c2a27?style=flat-square)](#-字体编译与底字派生)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4b5563?style=flat-square)](LICENSE)
 
-[v1.1.0 更新说明](#-v110-更新说明) · [快速开始](#-快速开始) · [六大预设](#-六大内置专业字风) · [工坊指南](#-web-造字工坊与快捷键) · [识图提风与矢量化](#-识图提风与高精度矢量化) · [AI Agent CLI](#-ai-agent-与命令行) · [参数与架构](#-完整技术参考)
+[v1.2.0 更新说明](#-v120-更新说明) · [快速开始](#-快速开始) · [六大预设](#-六大内置专业字风) · [工坊指南](#-web-造字工坊与快捷键) · [识图提风与矢量化](#-识图提风与高精度矢量化) · [AI Agent CLI](#-ai-agent-与命令行) · [参数与架构](#-完整技术参考)
 
 <br />
 
@@ -20,7 +20,20 @@
 
 ---
 
-## 🆕 v1.1.0 更新说明
+## 🆕 v1.2.0 更新说明
+
+本次 `v1.2.0` 围绕 **「矢量化轮廓沉淀为基础笔画模板」** 与 **「添加笔画自定义节点数精雕」** 两大核心创作能力升级，并同步巩固了古籍 PDF 识别与切字体验：
+
+- **🖋️ 矢量化识别轮廓一键存为基础笔画模板**
+  - 选中任意矢量化转可编辑后的轮廓（如从古籍雕版 PDF 中提取的横、竖、撇、捺、折、钩），可在右侧面板直接**归类为 13 类基础笔画之一（或自由轮廓）**并点击**「存为基础笔画模板」**。
+  - 系统自动基于 PCA 主轴计算规范起止锚点 `(p0, p1)` 并生成 SVG 缩略图预览；在「模板同步」面板中支持 **`+ 插入本字`** 直接拼字、**`替换选中笔`**、**`统一本字`** 及 **`同步整库`**（自动按目标笔画跨度与角度做 2D 相似变换缩放旋转，将古籍真实笔形复用到全字库）。
+- **🎛️ 系统中添加的笔画支持自定义节点数量（4–120 点）**
+  - 画布快捷栏新增 **「自定义节点 + 节点数」** 开关：勾选后，每次点击 `+ 加一笔` 添加的任意基础笔画（横、竖、撇、捺、折、钩等）都会直接展开为指定数量的可拖动轮廓节点（同时保留基础笔画类型标签以便后续同步）。
+  - 在「当前选中笔画精调」面板新增 **「自定义节点数量」滑块 / 数值框 / 预设档位（12 / 20 / 32 / 48）**，支持随时将任意参数骨架笔画展开为精确 N 个可调节点，或对已有轮廓按保角 Visvalingam-Whyatt 算法精确重采样为 N 个节点（全程支持 `Ctrl+Z` 撤销）。
+- **📜 古籍 PDF 识别与单列多字切分体验增强**
+  - 局部 Otsu + 局部极性二值化彻底消除古籍泛黄纸面与黑边扫描件产生的黑底轮廓；PDF 框选默认所见即所得（不再自动偏移多截）；单列多字切分升级为**动态规划（DP）全局最优切字**与残缺界栏清除，避免左右/上下偏旁被拆分。
+
+### v1.1.0 历史更新
 
 本次 `v1.1.0` 围绕 **「PDF / 网页直览框选」「可编辑轮廓极简少点精修」「AI Agent 确定性按列流水线」** 三大核心痛点进行全面升级：
 

@@ -1,4 +1,4 @@
-"""Local HTTP server and REST API backing the interactive HanFont Web Studio (v1.0)."""
+"""Local HTTP server and REST API backing the interactive HanFont Web Studio (v1.2)."""
 
 from __future__ import annotations
 
@@ -269,13 +269,45 @@ def create_studio_handler(project_dir: Path):
                         )
                         return
 
-                    if path == "/api/stroke-outline":
+                    if path in ("/api/stroke-outline", "/api/stroke/resample-nodes"):
                         st = body.get("stroke")
                         if not isinstance(st, dict):
                             raise ValueError("Provide 'stroke' object")
-                        samples = int(body.get("samples", 20))
-                        rings = stroke_outline_rings(st, style=proj.style, samples_per_ring=samples)
-                        self._send_json({"ok": True, "rings": rings})
+                        samples = max(4, min(160, int(body.get("node_count", body.get("samples", 20)))))
+                        rings = stroke_outline_rings(
+                            st,
+                            style=proj.style,
+                            samples_per_ring=samples,
+                            style_template=proj.style_template,
+                        )
+                        if not rings:
+                            raise ValueError("Failed to generate outline nodes for stroke")
+                        orig_type = str(st.get("base_type") or st.get("type") or "").lower()
+                        poly_strokes = []
+                        for ring in rings:
+                            ps: Dict[str, Any] = {
+                                "type": "polygon",
+                                "points": [[float(x), float(y)] for x, y in ring],
+                                "weight": float(st.get("weight", 1.0)),
+                            }
+                            if orig_type and orig_type != "polygon":
+                                ps["base_type"] = orig_type
+                            if isinstance(st.get("p0"), list) and len(st["p0"]) == 2:
+                                ps["p0"] = [float(st["p0"][0]), float(st["p0"][1])]
+                            if isinstance(st.get("p2"), list) and len(st["p2"]) == 2:
+                                ps["p1"] = [float(st["p2"][0]), float(st["p2"][1])]
+                            elif isinstance(st.get("p1"), list) and len(st["p1"]) == 2:
+                                ps["p1"] = [float(st["p1"][0]), float(st["p1"][1])]
+                            poly_strokes.append(ps)
+                        self._send_json(
+                            {
+                                "ok": True,
+                                "rings": rings,
+                                "node_count": len(rings[0]),
+                                "stroke": poly_strokes[0],
+                                "strokes": poly_strokes,
+                            }
+                        )
                         return
 
                     if path == "/api/glyph/delete":
@@ -389,8 +421,29 @@ def create_studio_handler(project_dir: Path):
                                 str(body.get("key", "")),
                                 str(body.get("name_zh", "")),
                                 st,
+                                target_type=body.get("target_type"),
+                                desc=body.get("desc"),
                             )
                             self._send_json({"ok": True, "saved": entry})
+                            return
+                        if action == "insert":
+                            tpl = find_template(proj, str(body.get("key", "")))
+                            ch = str(body.get("char", ""))
+                            rec = proj.glyphs.get(ch)
+                            if rec is None:
+                                raise ValueError(f"Glyph '{ch}' not found")
+                            new_strokes, _n = apply_template_to_glyph(rec, tpl["stroke"], stroke_index=None, all_type=False)
+                            rec.strokes = new_strokes
+                            proj.put_glyph(rec)
+                            session.invalidate_char(ch)
+                            self._send_json(
+                                {
+                                    "ok": True,
+                                    "glyph": rec.to_dict(),
+                                    "svg_path": session.svg_path_for(proj, rec),
+                                    "stroke_index": len(new_strokes) - 1,
+                                }
+                            )
                             return
                         if action == "delete":
                             removed = delete_user_template(proj, str(body.get("key", "")))
@@ -444,7 +497,7 @@ def create_studio_handler(project_dir: Path):
                                 }
                             )
                             return
-                        raise ValueError("action must be one of: save, delete, apply, apply_project")
+                        raise ValueError("action must be one of: save, delete, insert, apply, apply_project")
 
                     if path == "/api/style":
                         if "preset" in body and len(body) == 1:
