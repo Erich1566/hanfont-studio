@@ -33,20 +33,8 @@ from hanfont.stroke_templates import (
     save_user_template,
 )
 from hanfont.styles import STYLE_PRESETS, FontStyle, get_preset
-from hanfont.svg_import import simplify_polygon_ring, svg_paths_to_design_rings
-from hanfont.sources import (
-    capture_webpage_screenshot,
-    decode_base64_payload,
-    encode_png_data_url,
-    render_pdf_page,
-)
-from hanfont.vision import (
-    decode_base64_image,
-    detect_image_layout,
-    extract_style_template_from_image,
-    snap_crop_box,
-    trace_glyphs_from_image_detailed,
-)
+from hanfont.svg_import import svg_paths_to_design_rings
+from hanfont.vision import decode_base64_image, extract_style_template_from_image, trace_glyphs_from_image
 
 
 def _resolve_web_dir() -> Path:
@@ -67,7 +55,6 @@ class _ProjectSession:
         self.lock = threading.RLock()
         self._proj: Optional[FontProject] = None
         self._svg_cache: Dict[str, str] = {}
-        self._pdf_store: Dict[str, bytes] = {}
 
     def get(self, force_reload: bool = False) -> FontProject:
         with self.lock:
@@ -294,16 +281,7 @@ def create_studio_handler(project_dir: Path):
                             raise ValueError(f"Glyph '{ch}' not found")
                         if rec.mode != "svg":
                             raise ValueError(f"Glyph '{ch}' is not svg mode")
-                        tol = float(body.get("tolerance", 8.5))
-                        min_edge = float(body.get("min_edge", 14.0))
-                        max_nodes = body.get("max_nodes_per_ring")
-                        rings = svg_paths_to_design_rings(
-                            rec.svg_paths,
-                            rec.svg_viewbox,
-                            tolerance=tol,
-                            min_edge=min_edge,
-                            max_nodes_per_ring=int(max_nodes) if max_nodes else None,
-                        )
+                        rings = svg_paths_to_design_rings(rec.svg_paths, rec.svg_viewbox)
                         polygon_strokes = [
                             {"type": "polygon", "points": [[float(x), float(y)] for x, y in ring], "weight": 1.0}
                             for ring in rings
@@ -328,50 +306,6 @@ def create_studio_handler(project_dir: Path):
                                 "glyph": new_rec.to_dict(),
                                 "svg_path": session.svg_path_for(proj, new_rec),
                                 "stroke_count": len(polygon_strokes),
-                            }
-                        )
-                        return
-
-                    if path == "/api/glyph/simplify-nodes":
-                        strokes = list(body.get("strokes", []))
-                        adv = float(body.get("advance_width", 1000))
-                        stroke_index = body.get("stroke_index")
-                        tol = float(body.get("tolerance", 12.0))
-                        min_edge = float(body.get("min_edge", 18.0))
-                        max_nodes = body.get("max_nodes")
-                        before_nodes = 0
-                        after_nodes = 0
-                        new_strokes = []
-                        for idx, st in enumerate(strokes):
-                            st_copy = dict(st)
-                            if st_copy.get("type") == "polygon" and isinstance(st_copy.get("points"), list):
-                                pts = st_copy["points"]
-                                before_nodes += len(pts)
-                                if stroke_index is None or int(stroke_index) == idx:
-                                    simp = simplify_polygon_ring(
-                                        pts,
-                                        tolerance=tol,
-                                        min_edge=min_edge,
-                                        max_nodes=int(max_nodes) if max_nodes else None,
-                                    )
-                                    st_copy["points"] = [[float(x), float(y)] for x, y in simp]
-                                after_nodes += len(st_copy["points"])
-                            new_strokes.append(st_copy)
-                        contours = render_strokes_to_contours(
-                            new_strokes,
-                            style=proj.style,
-                            advance_width=adv,
-                            to_font_upm=False,
-                            style_template=proj.style_template,
-                        )
-                        self._send_json(
-                            {
-                                "ok": True,
-                                "strokes": new_strokes,
-                                "before_nodes": before_nodes,
-                                "after_nodes": after_nodes,
-                                "svg_path": contours_to_svg_path(contours),
-                                "node_stats": count_contour_nodes(contours),
                             }
                         )
                         return
@@ -460,107 +394,6 @@ def create_studio_handler(project_dir: Path):
                         self._send_json({"ok": True, "style_template": None})
                         return
 
-                    if path == "/api/vision/load-pdf":
-                        pdf_id = str(body.get("pdf_id", "")).strip()
-                        pdf_b64 = str(body.get("pdf_base64", "")).strip()
-                        pdf_path = str(body.get("pdf_path", "")).strip()
-                        page = int(body.get("page", 1))
-                        dpi = int(body.get("dpi", 220))
-
-                        raw_pdf: Optional[bytes] = None
-                        if pdf_b64:
-                            raw_pdf = decode_base64_payload(pdf_b64)
-                            pdf_id = f"pdf_{len(raw_pdf)}_{abs(hash(raw_pdf[:4096])) % 1000000}"
-                            session._pdf_store.clear()
-                            session._pdf_store[pdf_id] = raw_pdf
-                        elif pdf_path:
-                            fp = Path(pdf_path).expanduser()
-                            if not fp.exists():
-                                raise FileNotFoundError(f"PDF file not found: {fp}")
-                            raw_pdf = fp.read_bytes()
-                            pdf_id = f"pdf_{len(raw_pdf)}_{abs(hash(str(fp))) % 1000000}"
-                            session._pdf_store.clear()
-                            session._pdf_store[pdf_id] = raw_pdf
-                        elif pdf_id and pdf_id in session._pdf_store:
-                            raw_pdf = session._pdf_store[pdf_id]
-                        else:
-                            raise ValueError("Provide pdf_base64, pdf_path, or a valid pdf_id")
-
-                        rendered = render_pdf_page(pdf_bytes=raw_pdf, page=page, dpi=dpi)
-                        self._send_json(
-                            {
-                                "ok": True,
-                                "pdf_id": pdf_id,
-                                "page": rendered["page"],
-                                "page_count": rendered["page_count"],
-                                "dpi": rendered["dpi"],
-                                "backend": rendered["backend"],
-                                "image_size": [rendered["width"], rendered["height"]],
-                                "image_base64": encode_png_data_url(rendered["png_bytes"]),
-                            }
-                        )
-                        return
-
-                    if path == "/api/vision/capture-url":
-                        url = str(body.get("url", "")).strip()
-                        if not url:
-                            raise ValueError("Provide a webpage URL")
-                        width = int(body.get("width", 1440))
-                        height = int(body.get("height", 1080))
-                        full_page = bool(body.get("full_page", False))
-                        wait_ms = int(body.get("wait_ms", 1500))
-                        cap = capture_webpage_screenshot(
-                            url=url,
-                            width=width,
-                            height=height,
-                            full_page=full_page,
-                            wait_ms=wait_ms,
-                        )
-                        self._send_json(
-                            {
-                                "ok": True,
-                                "url": cap["url"],
-                                "engine": cap["engine"],
-                                "image_size": [cap["width"], cap["height"]],
-                                "image_base64": encode_png_data_url(cap["png_bytes"]),
-                            }
-                        )
-                        return
-
-                    if path == "/api/vision/detect-layout":
-                        raw_b64 = str(body.get("image_base64", ""))
-                        if not raw_b64:
-                            raise ValueError("Missing image_base64 payload")
-                        img_bytes = decode_base64_image(raw_b64)
-                        layout = str(body.get("layout", "vertical_rtl"))
-                        crop = body.get("crop")
-                        remove_rulers = bool(body.get("remove_rulers", True))
-                        expected = body.get("expected_chars")
-                        info = detect_image_layout(
-                            image_bytes=img_bytes,
-                            layout=layout,
-                            crop=crop,
-                            remove_rulers=remove_rulers,
-                            expected_count=int(expected) if expected else None,
-                        )
-                        self._send_json({"ok": True, **info})
-                        return
-
-                    if path == "/api/vision/snap-box":
-                        raw_b64 = str(body.get("image_base64", ""))
-                        box = body.get("box")
-                        if not raw_b64 or not isinstance(box, list) or len(box) != 4:
-                            raise ValueError("Provide image_base64 and box=[x,y,w,h]")
-                        img_bytes = decode_base64_image(raw_b64)
-                        snapped = snap_crop_box(
-                            box=box,
-                            image_bytes=img_bytes,
-                            auto_expand=bool(body.get("auto_expand", True)),
-                            remove_rulers=bool(body.get("remove_rulers", True)),
-                        )
-                        self._send_json({"ok": True, **snapped})
-                        return
-
                     if path in ("/api/master/from-image", "/api/master/extract-template"):
                         raw_b64 = str(body.get("image_base64", ""))
                         if not raw_b64:
@@ -570,11 +403,6 @@ def create_studio_handler(project_dir: Path):
                         analysis = extract_style_template_from_image(
                             image_bytes=img_bytes,
                             expected_chars=int(expected) if expected else None,
-                            crop=body.get("crop"),
-                            boxes=body.get("boxes"),
-                            layout=str(body.get("layout", "auto")),
-                            remove_rulers=bool(body.get("remove_rulers", True)),
-                            auto_expand=bool(body.get("auto_expand", True)),
                         )
                         if body.get("apply", True):
                             proj.style = FontStyle.from_dict(analysis["style"])
@@ -593,26 +421,14 @@ def create_studio_handler(project_dir: Path):
                     if path == "/api/glyph/from-image":
                         raw_b64 = str(body.get("image_base64", ""))
                         chars = str(body.get("chars", "")).strip()
-                        items = body.get("items")
-                        if not raw_b64 or (not chars and not items):
-                            raise ValueError("Provide image_base64 and either chars or items")
+                        if not raw_b64 or not chars:
+                            raise ValueError("Provide both image_base64 and chars")
                         img_bytes = decode_base64_image(raw_b64)
                         simplify = float(body.get("simplify", 1.6))
                         smooth = float(body.get("smooth", 0.22))
-                        detailed = trace_glyphs_from_image_detailed(
-                            chars=chars or None,
-                            image_bytes=img_bytes,
-                            simplify=simplify,
-                            smooth=smooth,
-                            layout=str(body.get("layout", "auto")),
-                            crop=body.get("crop"),
-                            boxes=body.get("boxes"),
-                            items=items,
-                            columns=body.get("columns"),
-                            remove_rulers=bool(body.get("remove_rulers", True)),
-                            auto_expand=bool(body.get("auto_expand", True)),
+                        records = trace_glyphs_from_image(
+                            chars=chars, image_bytes=img_bytes, simplify=simplify, smooth=smooth
                         )
-                        records = detailed["records"]
                         proj.put_glyphs(records)
                         saved = []
                         for rec in records:
@@ -625,15 +441,7 @@ def create_studio_handler(project_dir: Path):
                                     "svg_path": session.svg_path_for(proj, rec),
                                 }
                             )
-                        self._send_json(
-                            {
-                                "ok": True,
-                                "added": saved,
-                                "boxes": detailed["boxes"],
-                                "layout_detected": detailed["layout_detected"],
-                                "completeness": detailed["completeness"],
-                            }
-                        )
+                        self._send_json({"ok": True, "added": saved})
                         return
 
                     if path == "/api/metadata":

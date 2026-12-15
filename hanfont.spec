@@ -14,10 +14,9 @@ hiddenimports = (
         "shapely.ops",
         "shapely.geometry",
         "numpy",
-        "pypdfium2",
     ]
 )
-binaries = collect_dynamic_libs("shapely") + collect_dynamic_libs("pypdfium2")
+binaries = collect_dynamic_libs("shapely")
 datas = [
     ("hanfont/web/index.html", "hanfont/web"),
     ("hanfont/skills", "hanfont/skills"),

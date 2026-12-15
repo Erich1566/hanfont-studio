@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>汉造字 · HanFont Studio v1.1</title>
+<title>汉造字 · HanFont Studio v1.0</title>
 <style>
   :root {
     --bg: #f5f2eb;
@@ -286,84 +286,6 @@
     display: flex; flex-direction: column; gap: 10px;
   }
   .field-label { font-size: 11px; color: var(--ink-soft); margin-bottom: 3px; display: block; }
-
-  /* Full-screen Source Preview & Multi-Char Crop Studio Modal (v1.1) */
-  .crop-modal-backdrop {
-    position: fixed; inset: 0; background: rgba(30,28,26,0.52);
-    display: none; place-items: center; z-index: 80; padding: 16px;
-  }
-  .crop-modal-backdrop.show { display: grid; }
-  .crop-modal {
-    width: min(95vw, 1480px); height: min(92vh, 920px);
-    background: var(--paper); border: 1px solid var(--line-strong);
-    border-radius: 12px; box-shadow: 0 18px 48px rgba(0,0,0,0.24);
-    display: flex; flex-direction: column; overflow: hidden;
-  }
-  .crop-modal-header {
-    padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line);
-    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-  }
-  .src-pills {
-    display: inline-flex; gap: 3px; background: var(--bg); padding: 3px;
-    border-radius: 8px; border: 1px solid var(--line);
-  }
-  .src-pill {
-    border: none; background: transparent; padding: 4px 11px; font-size: 12px;
-    font-weight: 600; color: var(--ink-soft); border-radius: 6px;
-  }
-  .src-pill.active { background: var(--paper); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
-  .crop-toolbar {
-    padding: 8px 16px; background: #faf7f1; border-bottom: 1px solid var(--line);
-    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-  }
-  .crop-toolbar-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .crop-body {
-    flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 330px; overflow: hidden;
-  }
-  .crop-stage-wrap {
-    background: #ece7dc; overflow: auto; position: relative;
-    display: flex; align-items: flex-start; justify-content: center; padding: 18px;
-  }
-  .crop-empty-hint {
-    margin: auto; text-align: center; color: var(--ink-soft); max-width: 420px;
-    background: var(--paper); border: 2px dashed var(--line-strong); border-radius: 12px;
-    padding: 28px 24px;
-  }
-  .crop-canvas-holder {
-    position: relative; display: none; box-shadow: 0 6px 24px rgba(30,28,26,0.16);
-    background: #fff; user-select: none; line-height: 0;
-  }
-  .crop-canvas-holder.show { display: inline-block; }
-  .crop-canvas-holder img { display: block; pointer-events: none; }
-  .crop-canvas-holder canvas {
-    position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none;
-  }
-  .crop-sidebar {
-    background: var(--panel); border-left: 1px solid var(--line);
-    overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px;
-  }
-  .crop-box-list {
-    display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto;
-  }
-  .crop-box-item {
-    display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; align-items: center;
-    padding: 6px 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 7px;
-    cursor: pointer;
-  }
-  .crop-box-item.active { border-color: var(--accent); background: var(--accent-soft); }
-  .crop-thumb {
-    width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 4px;
-    background: #fff; object-fit: contain;
-  }
-  .badge-ok {
-    font-size: 10px; padding: 1px 5px; border-radius: 4px;
-    background: var(--teal-soft); color: var(--teal); font-weight: 600;
-  }
-  .badge-warn {
-    font-size: 10px; padding: 1px 5px; border-radius: 4px;
-    background: var(--accent-soft); color: var(--accent); font-weight: 600;
-  }
-
 </style>
 </head>
 <body>
@@ -373,7 +295,7 @@
     <div class="seal">汉</div>
     <div>
       <span class="brand-title">汉造字 · HanFont Studio</span>
-      <span class="ver-pill" id="versionPill">v1.1.0</span>
+      <span class="ver-pill" id="versionPill">v1.0.0</span>
     </div>
     <button class="meta-btn" id="btnEditMeta" title="点击修改字体中英文名称与作者">
       <strong id="metaNameZh">汉造宋体</strong>
@@ -382,8 +304,7 @@
     </button>
   </div>
   <div class="header-actions">
-    <button class="sm teal" id="btnOpenCropStudio">📄 PDF / 网页 / 图片取字</button>
-    <button class="sm" id="btnOpenVision">📷 识图面板</button>
+    <button class="sm" id="btnOpenVision">📷 图片提风/识字</button>
     <button class="sm" id="btnSeed">补全基础字库</button>
     <button class="primary sm" id="btnBuild">编译导出字体</button>
     <div class="dl-links" id="dlLinks"></div>
@@ -547,12 +468,7 @@
           <button class="sm primary" id="btnQuickAddStroke">+ 加一笔</button>
           <button class="sm" id="btnQuickDelStroke" style="color:var(--accent);" title="删除当前选中笔画/轮廓 (Delete)">删选中笔</button>
         </div>
-        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-          <button class="sm" id="btnToggleMarquee" style="display:none;" title="开启后可在画布拖拽框选多个节点（按住 Shift 拖拽也可框选）">☐ 框选节点</button>
-          <button class="sm" id="btnDelSelectedNodes" style="display:none;color:var(--accent);" title="删除已选中的轮廓节点 (Delete)">删选中点 (0)</button>
-          <button class="sm teal" id="btnQuickSimplifyPoly" style="display:none;" title="保角精简轮廓节点数，便于精调">✦ 精简节点</button>
-          <button class="sm primary" id="btnQuickConvertSvg" style="display:none;background:var(--teal);border-color:var(--teal);">✦ 转为可拖动节点</button>
-        </div>
+        <button class="sm primary" id="btnQuickConvertSvg" style="display:none;background:var(--teal);border-color:var(--teal);">✦ 转为可拖动节点</button>
       </div>
 
       <div class="canvas-stage">
@@ -573,7 +489,7 @@
         </svg>
       </div>
       <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ink-mute);">
-        <span>提示：单击/Shift+单击或框选节点后按 Delete 批量删点；拖动圆点改形，拖动轮廓内部平移；双击边加点，右键删单点。</span>
+        <span>提示：拖动笔画/轮廓内部可整体自由移动，拖动彩色圆点改形；双击轮廓边加点，右键点删点；方向键微调，Delete 删选中笔。</span>
         <span id="dragCoordHint"></span>
       </div>
     </div>
@@ -636,30 +552,10 @@
           <span id="selectedStrokeTitle">当前选中笔画精调</span>
           <button class="sm" id="btnDeleteStroke" style="color:var(--accent);">删除</button>
         </div>
-        <div id="polyEditHint" style="display:none;font-size:12px;color:var(--ink-soft);line-height:1.5;background:#faf7f0;padding:9px;border-radius:6px;border:1px solid var(--line);">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <strong id="polyNodeCountLabel" style="color:var(--ink);">当前轮廓：0 节点</strong>
-            <span id="polySelNodeCountLabel" style="font-size:11px;color:var(--accent);font-weight:600;">已选 0 点</span>
-          </div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">
-            <button class="sm" id="btnPanelDelNodes" style="color:var(--accent);" disabled>删选中节点</button>
-            <button class="sm" id="btnPanelClearNodeSel" disabled>取消选点</button>
-          </div>
-          <div class="slider-row" style="margin-bottom:7px;">
-            <div class="slider-head">
-              <span>节点精简力度 (容差 UPM)</span>
-              <span class="slider-val" id="valSimplifyTol">12</span>
-            </div>
-            <input type="range" id="rngSimplifyTol" min="6" max="26" step="1" value="12" />
-          </div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px;">
-            <button class="sm teal" id="btnSimplifyOnePoly">精简当前轮廓</button>
-            <button class="sm" id="btnSimplifyAllPoly">精简本字全部轮廓</button>
-          </div>
-          <div style="font-size:11px;color:var(--ink-mute);line-height:1.45;">
-            • <strong>单击</strong>选点 / <strong>Shift+单击</strong>或<strong>框选</strong>多选点 → 按 <strong>Delete</strong> 删除<br/>
-            • <strong>双击轮廓边</strong>加点，<strong>右键节点</strong>快删单点，拖动轮廓内部整体平移
-          </div>
+        <div id="polyEditHint" style="display:none;font-size:12px;color:var(--ink-soft);line-height:1.5;background:#faf7f0;padding:8px;border-radius:6px;border:1px solid var(--line);">
+          • 拖动<strong>彩色圆点</strong>单独改形<br/>
+          • 拖动<strong>轮廓内部/边线</strong>整体自由平移<br/>
+          • <strong>双击轮廓边</strong>插入新节点，<strong>右键节点</strong>删除节点
         </div>
         <div class="slider-row">
           <div class="slider-head">
@@ -703,23 +599,15 @@
 
     <!-- TAB 3: Vision (Image-to-Style-Template & Trace Wizard) -->
     <div class="tab-pane" id="pane-vision">
-      <div class="card" style="background:var(--teal-soft);border-color:rgba(31,111,109,0.28);">
-        <div style="font-size:12px;font-weight:700;color:var(--teal);margin-bottom:4px;">✦ PDF / 网页直接预览与多字框选</div>
-        <div style="font-size:11px;color:var(--ink-soft);margin-bottom:8px;">
-          支持直接翻页预览 PDF、抓取网页截图或粘贴图片，在画布上自由拉框选取单字/整列多字，同步提风与矢量化。
-        </div>
-        <button class="teal" id="btnLaunchCropModal" style="width:100%;">打开大屏取字工作台 (PDF / 网页 / 图片)</button>
-      </div>
-
       <div class="card">
         <div class="card-title">
-          <span>步骤 1：上传图片 / PDF 或粘贴截图</span>
+          <span>步骤 1：上传或粘贴文字图片</span>
           <span style="font-size:11px;font-weight:400;color:var(--ink-mute)">支持 Ctrl+V</span>
         </div>
         <div class="drop-zone" id="dropZone">
-          <div style="font-size:13px;font-weight:600;margin-bottom:3px;">点击选择、拖入图片 / PDF，或 Ctrl+V 粘贴</div>
-          <div style="font-size:11px;color:var(--ink-mute);">拖入 PDF 将自动打开大屏翻页框选工作台</div>
-          <input type="file" id="imgFileInput" accept="image/*,.pdf,application/pdf" style="display:none;" />
+          <div style="font-size:13px;font-weight:600;margin-bottom:3px;">点击选择、拖入图片，或直接按 Ctrl+V 粘贴</div>
+          <div style="font-size:11px;color:var(--ink-mute);">推荐白底黑字清晰截图（1~12 个汉字最佳）</div>
+          <input type="file" id="imgFileInput" accept="image/*" style="display:none;" />
         </div>
         <div class="img-preview-wrap" id="imgPreviewWrap" style="margin-top:8px;">
           <img id="imgPreview" alt="预览图" />
@@ -793,156 +681,6 @@
   </div>
 </div>
 
-
-<!-- Full-Screen PDF / Webpage / Image Interactive Multi-Char Crop Studio Modal (v1.1) -->
-<div class="crop-modal-backdrop" id="cropStudioModal">
-  <div class="crop-modal">
-    <div class="crop-modal-header">
-      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-        <strong style="font-size:14px;">📄 多源取字与字风提取工作台</strong>
-        <div class="src-pills">
-          <button class="src-pill active" data-src="pdf">PDF 文档</button>
-          <button class="src-pill" data-src="web">网页 URL</button>
-          <button class="src-pill" data-src="image">图片 / 剪贴板</button>
-        </div>
-      </div>
-      <div style="display:flex;align-items:center;gap:6px;">
-        <span style="font-size:11px;color:var(--ink-mute);" id="cropImgMeta">未加载素材</span>
-        <button class="sm" id="btnCloseCropStudio">关闭 (Esc)</button>
-      </div>
-    </div>
-
-    <div class="crop-toolbar">
-      <!-- PDF Source Controls -->
-      <div class="crop-toolbar-group" id="srcBar-pdf">
-        <button class="sm primary" id="btnPickPdf">选择 PDF 文件</button>
-        <input type="file" id="cropPdfFileInput" accept=".pdf,application/pdf" style="display:none;" />
-        <button class="sm" id="btnPdfPrev" disabled>◀ 上一页</button>
-        <span style="font-size:12px;">第 <input type="number" id="inpPdfPage" value="1" min="1" style="width:52px;text-align:center;padding:2px 4px;" /> / <span id="lblPdfTotal">0</span> 页</span>
-        <button class="sm" id="btnPdfNext" disabled>下一页 ▶</button>
-        <select id="selPdfDpi" style="width:96px;padding:3px 6px;">
-          <option value="200">200 DPI</option>
-          <option value="250" selected>250 DPI</option>
-          <option value="300">300 DPI</option>
-        </select>
-      </div>
-
-      <!-- Web Source Controls -->
-      <div class="crop-toolbar-group" id="srcBar-web" style="display:none;">
-        <input type="text" id="inpWebUrl" placeholder="输入网页地址，如 https://example.com" style="width:300px;" />
-        <label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;">
-          <input type="checkbox" id="chkWebFullPage" />
-          <span>整页长图</span>
-        </label>
-        <button class="sm primary" id="btnCaptureUrl">抓取网页截图</button>
-        <button class="sm" id="btnCaptureScreen" title="针对需要登录或复杂动态网页，直接抓取浏览器标签页/窗口画面">屏幕/标签页取帧</button>
-      </div>
-
-      <!-- Image Source Controls -->
-      <div class="crop-toolbar-group" id="srcBar-image" style="display:none;">
-        <button class="sm primary" id="btnPickCropImg">选择本地图片</button>
-        <input type="file" id="cropImgFileInput" accept="image/*" style="display:none;" />
-        <span style="font-size:11px;color:var(--ink-mute);">也可直接按 Ctrl+V 粘贴任意截图</span>
-      </div>
-
-      <!-- Common Zoom & Auto-Detect Controls -->
-      <div class="crop-toolbar-group">
-        <button class="sm" id="btnZoomOut" title="缩小">－</button>
-        <span id="lblZoom" style="font-size:11px;min-width:42px;text-align:center;">适应</span>
-        <button class="sm" id="btnZoomIn" title="放大">＋</button>
-        <button class="sm" id="btnZoomFit">适应窗口</button>
-        <span style="color:var(--line-strong);">|</span>
-        <button class="sm teal" id="btnAutoDetectCols" disabled title="优先按列自动检测全部字符框">按列自动检测</button>
-        <button class="sm" id="btnAutoDetectRows" disabled title="按横排自动检测全部字符框">按行检测</button>
-        <button class="sm" id="btnClearBoxes" style="color:var(--accent);" disabled>清空选框</button>
-      </div>
-    </div>
-
-    <div class="crop-body">
-      <div class="crop-stage-wrap" id="cropStageWrap">
-        <div class="crop-empty-hint" id="cropEmptyHint">
-          <div style="font-size:15px;font-weight:700;margin-bottom:6px;">拖入 PDF / 图片，或上方输入网页 URL</div>
-          <div style="font-size:12px;color:var(--ink-mute);line-height:1.6;">
-            加载预览后，直接在画面上<strong>鼠标拖拽拉框</strong>即可选取任意单字或整列多字；<br/>
-            也支持点击<strong>「按列自动检测」</strong>自动框出古籍/文档字列，再批量同步矢量化。
-          </div>
-        </div>
-        <div class="crop-canvas-holder" id="cropCanvasHolder">
-          <img id="cropSourceImg" alt="预览素材" />
-          <canvas id="cropDrawCanvas"></canvas>
-        </div>
-      </div>
-
-      <aside class="crop-sidebar">
-        <div class="card" style="padding:10px;">
-          <div class="card-title" style="margin-bottom:6px;">
-            <span>排布与切分防截断</span>
-            <span style="font-size:11px;font-weight:400;color:var(--ink-mute)">优先按列</span>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:6px;">
-            <div>
-              <label class="field-label">多字阅读顺序</label>
-              <select id="cropLayoutMode">
-                <option value="vertical_rtl" selected>优先按列：竖排从右到左（古籍/书法）</option>
-                <option value="vertical_ltr">按列：竖排从左到右</option>
-                <option value="horizontal_ltr">按行：横排从左到右</option>
-                <option value="auto">自动判断</option>
-              </select>
-            </div>
-            <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
-              <input type="checkbox" id="chkCropAutoSnap" checked />
-              <span>拉框自动贴边防截断（Snap to Ink）</span>
-            </label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
-              <input type="checkbox" id="chkCropRemoveRulers" checked />
-              <span>自动去除古籍界栏 / 版框线条</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="card" style="padding:10px;">
-          <div class="card-title" style="margin-bottom:6px;">
-            <span>已框选区域 (<span id="cropBoxCount">0</span>)</span>
-            <span style="font-size:11px;font-weight:400;color:var(--ink-mute)">单框可含单字或整列</span>
-          </div>
-          <div style="margin-bottom:7px;">
-            <label class="field-label">批量对应汉字（按选框顺序自动映射）</label>
-            <input type="text" id="cropBatchChars" placeholder="例: 天地玄黄（可直接填整列多字）" />
-          </div>
-          <div class="crop-box-list" id="cropBoxList">
-            <div style="font-size:11px;color:var(--ink-mute);text-align:center;padding:12px 4px;">
-              在左侧画面拖动画框，或点击「按列自动检测」
-            </div>
-          </div>
-        </div>
-
-        <div class="card" style="padding:10px;">
-          <div class="card-title" style="margin-bottom:6px;"><span>风格提取与同步矢量化</span></div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:7px;">
-            <div>
-              <label class="field-label">拟合误差</label>
-              <input type="number" id="cropSimplify" value="1.5" step="0.2" min="0.6" max="5.0" />
-            </div>
-            <div>
-              <label class="field-label">平滑度</label>
-              <input type="number" id="cropSmooth" value="0.22" step="0.05" min="0.0" max="0.5" />
-            </div>
-          </div>
-          <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-bottom:8px;cursor:pointer;">
-            <input type="checkbox" id="cropAutoConvertNodes" checked />
-            <span>导入后自动转为可拖动轮廓节点</span>
-          </label>
-          <div style="display:flex;flex-direction:column;gap:7px;">
-            <button class="primary" id="btnCropExtractStyle" style="width:100%;" disabled>从框选区域提取字风模板</button>
-            <button class="teal" id="btnCropTraceBatch" style="width:100%;" disabled>同步批量矢量化并导入字库</button>
-          </div>
-          <div id="cropActionStatus" style="font-size:11px;color:var(--ink-soft);margin-top:6px;"></div>
-        </div>
-      </aside>
-    </div>
-  </div>
-</div>
-
 <div id="toast"></div>
 
 <script>
@@ -1004,8 +742,6 @@ let state = {
   currentChar: "永",
   currentGlyph: null,
   selectedStroke: -1,
-  selectedNodes: new Set(),
-  nodeMarqueeMode: false,
   showGrid: true,
   showHandles: true,
   undoStack: [],
@@ -1253,7 +989,6 @@ function renderGlyphPills() {
 async function selectGlyph(ch) {
   state.currentChar = ch;
   state.selectedStroke = -1;
-  state.selectedNodes.clear();
   state.undoStack = [];
   state.redoStack = [];
   const res = await api("/api/glyph?char=" + encodeURIComponent(ch));
@@ -1315,7 +1050,6 @@ function doUndo() {
   if (!state.undoStack.length || !state.currentGlyph) return;
   state.redoStack.push(JSON.stringify(state.currentGlyph.strokes));
   state.currentGlyph.strokes = JSON.parse(state.undoStack.pop());
-  state.selectedNodes.clear();
   renderStrokeList();
   renderHandlesLayer();
   refreshCurrentGlyphPreview();
@@ -1324,7 +1058,6 @@ function doRedo() {
   if (!state.redoStack.length || !state.currentGlyph) return;
   state.undoStack.push(JSON.stringify(state.currentGlyph.strokes));
   state.currentGlyph.strokes = JSON.parse(state.redoStack.pop());
-  state.selectedNodes.clear();
   renderStrokeList();
   renderHandlesLayer();
   refreshCurrentGlyphPreview();
@@ -1391,33 +1124,6 @@ function syncQuickBarState() {
     delBtn.disabled = !canDel;
     delBtn.style.opacity = canDel ? "1" : "0.45";
   }
-  const hasAnyPoly = !!(g && g.mode === "strokes" && Array.isArray(g.strokes) && g.strokes.some(s => s.type === "polygon"));
-  const curSt = (g && g.mode === "strokes" && state.selectedStroke >= 0) ? g.strokes[state.selectedStroke] : null;
-  const isPoly = !!(curSt && curSt.type === "polygon" && Array.isArray(curSt.points));
-
-  const btnMarq = document.getElementById("btnToggleMarquee");
-  const btnDelN = document.getElementById("btnDelSelectedNodes");
-  const btnSimp = document.getElementById("btnQuickSimplifyPoly");
-  if (btnMarq) {
-    btnMarq.style.display = isPoly ? "inline-flex" : "none";
-    btnMarq.classList.toggle("primary", !!state.nodeMarqueeMode);
-  }
-  if (btnSimp) btnSimp.style.display = hasAnyPoly ? "inline-flex" : "none";
-
-  const selCnt = isPoly ? state.selectedNodes.size : 0;
-  if (btnDelN) {
-    btnDelN.style.display = isPoly ? "inline-flex" : "none";
-    btnDelN.textContent = `删选中点 (${selCnt})`;
-    btnDelN.disabled = selCnt === 0;
-  }
-  const lblTot = document.getElementById("polyNodeCountLabel");
-  const lblSel = document.getElementById("polySelNodeCountLabel");
-  const btnPDel = document.getElementById("btnPanelDelNodes");
-  const btnPClr = document.getElementById("btnPanelClearNodeSel");
-  if (lblTot && isPoly) lblTot.textContent = `当前轮廓：${curSt.points.length} 节点`;
-  if (lblSel) lblSel.textContent = `已选 ${selCnt} 点`;
-  if (btnPDel) btnPDel.disabled = selCnt === 0;
-  if (btnPClr) btnPClr.disabled = selCnt === 0;
 }
 
 function renderHandlesLayer() {
@@ -1453,10 +1159,6 @@ function renderHandlesLayer() {
       // Dragging anywhere inside the polygon or along its edge moves the ENTIRE contour freely!
       poly.addEventListener("pointerdown", e => {
         if (e.button === 2) return;
-        if (state.nodeMarqueeMode || e.shiftKey) {
-          startNodeMarqueeSelect(e, idx);
-          return;
-        }
         startWholeStrokeDrag(e, idx);
       });
       // Double-click polygon edge to insert a new vertex
@@ -1489,23 +1191,22 @@ function renderHandlesLayer() {
       });
       skelLayer.appendChild(poly);
 
-      // Render draggable vertices with generous invisible hit area & multi-selection highlight
+      // Render draggable vertices with generous invisible hit area so grabbing NEVER misses
       dispPts.forEach((dp, ptIdx) => {
-        const isNodeSel = isSel && state.selectedNodes.has(ptIdx);
         const hit = document.createElementNS(ns, "circle");
         hit.setAttribute("cx", dp[0].toFixed(1));
         hit.setAttribute("cy", dp[1].toFixed(1));
-        hit.setAttribute("r", isSel ? "16" : "11");
+        hit.setAttribute("r", isSel ? "15" : "11");
         hit.setAttribute("fill", "transparent");
         hit.classList.add("handle-circle");
 
         const vis = document.createElementNS(ns, "circle");
         vis.setAttribute("cx", dp[0].toFixed(1));
         vis.setAttribute("cy", dp[1].toFixed(1));
-        vis.setAttribute("r", isNodeSel ? "14" : (isSel ? "10.5" : "6"));
-        vis.setAttribute("fill", isNodeSel ? "#f59e0b" : (isSel ? (ptIdx === 0 ? "#1f6f6d" : "#b83b2a") : "rgba(31,111,109,0.65)"));
-        vis.setAttribute("stroke", isNodeSel ? "#1e1c1a" : "#fff");
-        vis.setAttribute("stroke-width", isNodeSel ? "3.5" : (isSel ? "2.8" : "1.8"));
+        vis.setAttribute("r", isSel ? "11.5" : "6.5");
+        vis.setAttribute("fill", isSel ? (ptIdx === 0 ? "#1f6f6d" : "#b83b2a") : "rgba(31,111,109,0.65)");
+        vis.setAttribute("stroke", "#fff");
+        vis.setAttribute("stroke-width", isSel ? "3" : "1.8");
         vis.style.pointerEvents = "none";
 
         hit.addEventListener("pointerdown", e => {
@@ -1514,7 +1215,6 @@ function renderHandlesLayer() {
             e.preventDefault();
             e.stopPropagation();
             state.selectedStroke = idx;
-            state.selectedNodes.clear();
             pushUndo();
             st.points.splice(ptIdx, 1);
             document.getElementById("rawJsonBox").value = JSON.stringify(state.currentGlyph.strokes, null, 2);
@@ -1522,19 +1222,6 @@ function renderHandlesLayer() {
             renderHandlesLayer();
             refreshCurrentGlyphPreview();
             toast("已删除轮廓节点");
-            return;
-          }
-          if (e.shiftKey || e.ctrlKey || e.metaKey) {
-            e.preventDefault();
-            e.stopPropagation();
-            if (state.selectedStroke !== idx) {
-              state.selectedStroke = idx;
-              state.selectedNodes.clear();
-              renderStrokeList();
-            }
-            if (state.selectedNodes.has(ptIdx)) state.selectedNodes.delete(ptIdx);
-            else state.selectedNodes.add(ptIdx);
-            renderHandlesLayer();
             return;
           }
           startPolygonPointDrag(e, idx, ptIdx, hit, vis, poly);
@@ -1722,23 +1409,15 @@ function startPolygonPointDrag(e, strokeIdx, ptIdx, hitEl, visEl, polyEl) {
   e.stopPropagation();
   if (state.selectedStroke !== strokeIdx) {
     state.selectedStroke = strokeIdx;
-    state.selectedNodes.clear();
     renderStrokeList();
   }
-  state.selectedNodes = new Set([ptIdx]);
-  const startSvg = svgPointFromEvent(e);
+  pushUndo();
   const adv = (state.currentGlyph && state.currentGlyph.advance_width) || 1000;
   try { hitEl.setPointerCapture(e.pointerId); } catch (_) {}
-  let moved = false;
   let lastFetch = 0;
 
   const onMove = ev => {
     const [sx, sy] = svgPointFromEvent(ev);
-    if (!moved && Math.hypot(sx - startSvg[0], sy - startSvg[1]) < 3) return;
-    if (!moved) {
-      moved = true;
-      pushUndo();
-    }
     const clampedX = Math.max(10, Math.min(990, sx));
     const clampedY = Math.max(10, Math.min(990, sy));
     const rawPt = inverseTransformPointDesign([clampedX, clampedY], state.style, adv);
@@ -1765,156 +1444,14 @@ function startPolygonPointDrag(e, strokeIdx, ptIdx, hitEl, visEl, polyEl) {
     window.removeEventListener("pointerup", onUp);
     window.removeEventListener("pointercancel", onUp);
     document.getElementById("dragCoordHint").textContent = "";
-    if (moved) {
-      document.getElementById("rawJsonBox").value = JSON.stringify(state.currentGlyph.strokes, null, 2);
-      refreshCurrentGlyphPreview();
-    }
+    document.getElementById("rawJsonBox").value = JSON.stringify(state.currentGlyph.strokes, null, 2);
     renderHandlesLayer();
+    refreshCurrentGlyphPreview();
   };
   window.addEventListener("pointermove", onMove);
   window.addEventListener("pointerup", onUp);
   window.addEventListener("pointercancel", onUp);
 }
-
-function startNodeMarqueeSelect(e, strokeIdxOverride) {
-  const g = state.currentGlyph;
-  if (!g || g.mode !== "strokes") return;
-  const targetIdx = (typeof strokeIdxOverride === "number" && strokeIdxOverride >= 0) ? strokeIdxOverride : state.selectedStroke;
-  if (targetIdx < 0 || !g.strokes[targetIdx] || g.strokes[targetIdx].type !== "polygon") return;
-  e.preventDefault();
-  e.stopPropagation();
-  if (state.selectedStroke !== targetIdx) {
-    state.selectedStroke = targetIdx;
-    renderStrokeList();
-  }
-  const st = g.strokes[targetIdx];
-  const adv = g.advance_width || 1000;
-  const startPt = svgPointFromEvent(e);
-  const guidesLayer = document.getElementById("layerGuides");
-  const ns = "http://www.w3.org/2000/svg";
-  const rectEl = document.createElementNS(ns, "rect");
-  rectEl.setAttribute("fill", "rgba(245,158,11,0.16)");
-  rectEl.setAttribute("stroke", "#d97706");
-  rectEl.setAttribute("stroke-width", "3");
-  rectEl.setAttribute("stroke-dasharray", "8 5");
-  guidesLayer.appendChild(rectEl);
-
-  let curBox = [startPt[0], startPt[1], 0, 0];
-  const onMove = ev => {
-    const pt = svgPointFromEvent(ev);
-    const x0 = Math.min(startPt[0], pt[0]);
-    const y0 = Math.min(startPt[1], pt[1]);
-    const w = Math.abs(pt[0] - startPt[0]);
-    const h = Math.abs(pt[1] - startPt[1]);
-    curBox = [x0, y0, w, h];
-    rectEl.setAttribute("x", x0);
-    rectEl.setAttribute("y", y0);
-    rectEl.setAttribute("width", w);
-    rectEl.setAttribute("height", h);
-  };
-  const onUp = () => {
-    window.removeEventListener("pointermove", onMove);
-    window.removeEventListener("pointerup", onUp);
-    window.removeEventListener("pointercancel", onUp);
-    rectEl.remove();
-    const [x0, y0, w, h] = curBox;
-    if (w >= 6 || h >= 6) {
-      if (!e.shiftKey) state.selectedNodes.clear();
-      const dispPts = st.points.map(p => transformPointDesign(p, state.style, adv));
-      dispPts.forEach((dp, i) => {
-        if (dp[0] >= x0 && dp[0] <= x0 + w && dp[1] >= y0 && dp[1] <= y0 + h) {
-          state.selectedNodes.add(i);
-        }
-      });
-      renderHandlesLayer();
-      toast(`已框选 ${state.selectedNodes.size} 个轮廓节点（按 Delete 删除）`);
-    }
-  };
-  window.addEventListener("pointermove", onMove);
-  window.addEventListener("pointerup", onUp);
-  window.addEventListener("pointercancel", onUp);
-}
-
-function deleteSelectedPolygonNodes() {
-  const g = state.currentGlyph;
-  if (!g || g.mode !== "strokes" || state.selectedStroke < 0) return false;
-  const st = g.strokes[state.selectedStroke];
-  if (!st || st.type !== "polygon" || !Array.isArray(st.points) || state.selectedNodes.size === 0) return false;
-  const maxRemovable = Math.max(0, st.points.length - 3);
-  if (maxRemovable <= 0) {
-    toast("轮廓至少需保留 3 个节点");
-    return true;
-  }
-  const indices = Array.from(state.selectedNodes).filter(i => i >= 0 && i < st.points.length).sort((a, b) => b - a);
-  const toDelete = indices.slice(0, maxRemovable);
-  if (!toDelete.length) return false;
-  pushUndo();
-  for (const idx of toDelete) {
-    st.points.splice(idx, 1);
-  }
-  state.selectedNodes.clear();
-  document.getElementById("rawJsonBox").value = JSON.stringify(g.strokes, null, 2);
-  renderStrokeList();
-  renderHandlesLayer();
-  refreshCurrentGlyphPreview();
-  toast(`已删除 ${toDelete.length} 个轮廓节点（剩余 ${st.points.length} 点）`);
-  return true;
-}
-
-async function simplifyPolygonNodes(onlyCurrent) {
-  const g = state.currentGlyph;
-  if (!g || g.mode !== "strokes" || !Array.isArray(g.strokes)) return;
-  const tol = parseFloat(document.getElementById("rngSimplifyTol")?.value) || 12;
-  const minEdge = Math.round(tol * 1.5);
-  try {
-    pushUndo();
-    const res = await api("/api/glyph/simplify-nodes", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        strokes: g.strokes,
-        advance_width: g.advance_width || 1000,
-        stroke_index: onlyCurrent && state.selectedStroke >= 0 ? state.selectedStroke : null,
-        tolerance: tol,
-        min_edge: minEdge
-      })
-    });
-    g.strokes = res.strokes;
-    state.selectedNodes.clear();
-    document.getElementById("rawJsonBox").value = JSON.stringify(g.strokes, null, 2);
-    document.getElementById("glyphPath").setAttribute("d", res.svg_path || "");
-    updateNodePill(res.node_stats);
-    renderStrokeList();
-    renderHandlesLayer();
-    toast(`已精简轮廓节点：${res.before_nodes} → ${res.after_nodes} 点（可 Ctrl+Z 撤销）`);
-  } catch (err) { toast("精简失败: " + err.message); }
-}
-
-document.getElementById("editorSvg").addEventListener("pointerdown", e => {
-  if (e.target !== document.getElementById("editorSvg") && e.target.id !== "glyphPath") return;
-  if (state.nodeMarqueeMode || e.shiftKey) {
-    startNodeMarqueeSelect(e);
-  } else if (state.selectedNodes.size > 0) {
-    state.selectedNodes.clear();
-    renderHandlesLayer();
-  }
-});
-document.getElementById("btnToggleMarquee").addEventListener("click", () => {
-  state.nodeMarqueeMode = !state.nodeMarqueeMode;
-  syncQuickBarState();
-  toast(state.nodeMarqueeMode ? "已开启框选节点模式：在画布拖框即可多选节点" : "已退出框选节点模式");
-});
-document.getElementById("btnDelSelectedNodes").addEventListener("click", deleteSelectedPolygonNodes);
-document.getElementById("btnPanelDelNodes").addEventListener("click", deleteSelectedPolygonNodes);
-document.getElementById("btnPanelClearNodeSel").addEventListener("click", () => {
-  state.selectedNodes.clear();
-  renderHandlesLayer();
-});
-document.getElementById("rngSimplifyTol").addEventListener("input", e => {
-  document.getElementById("valSimplifyTol").textContent = e.target.value;
-});
-document.getElementById("btnSimplifyOnePoly").addEventListener("click", () => simplifyPolygonNodes(true));
-document.getElementById("btnSimplifyAllPoly").addEventListener("click", () => simplifyPolygonNodes(false));
-document.getElementById("btnQuickSimplifyPoly").addEventListener("click", () => simplifyPolygonNodes(false));
 
 function startHandleDrag(e, strokeIdx, key, hitEl, visEl) {
   e.preventDefault();
@@ -2355,11 +1892,6 @@ document.getElementById("btnClearTpl").addEventListener("click", async () => {
 // --- Vision: Upload / Drop / Paste + Box Overlay + Extract Template & Trace ---
 function loadUploadedFile(file) {
   if (!file) return;
-  if (file.type === "application/pdf" || (file.name && file.name.toLowerCase().endsWith(".pdf"))) {
-    openCropStudio("pdf");
-    loadPdfFileIntoCropStudio(file);
-    return;
-  }
   const reader = new FileReader();
   reader.onload = () => {
     state.uploadedBase64 = reader.result;
@@ -2370,9 +1902,6 @@ function loadUploadedFile(file) {
     document.getElementById("btnTraceGlyphs").disabled = false;
     const cvs = document.getElementById("boxOverlay");
     cvs.getContext("2d").clearRect(0, 0, cvs.width, cvs.height);
-    if (typeof setCropStudioImage === "function") {
-      setCropStudioImage(reader.result, file.name || "已上传图片");
-    }
   };
   reader.readAsDataURL(file);
 }
@@ -2565,7 +2094,6 @@ window.addEventListener("keydown", e => {
   if (isTyping) return;
   if ((e.key === "Delete" || e.key === "Backspace") && state.selectedStroke >= 0) {
     e.preventDefault();
-    if (state.selectedNodes.size > 0 && deleteSelectedPolygonNodes()) return;
     deleteStrokeAt(state.selectedStroke);
     return;
   }
@@ -2592,694 +2120,6 @@ window.addEventListener("keydown", e => {
     }
     renderHandlesLayer();
     refreshCurrentGlyphPreview();
-  }
-});
-
-
-// --- v1.1 Interactive PDF / Webpage / Image Multi-Char Crop Studio ---
-const cropState = {
-  sourceMode: "pdf",
-  imageBase64: null,
-  imgW: 0,
-  imgH: 0,
-  zoom: 1.0,
-  fitMode: true,
-  pdfId: null,
-  pdfPage: 1,
-  pdfTotal: 0,
-  boxes: [],        // [{ box: [x,y,w,h], chars: "", diag: {ok, warnings}, id }]
-  columns: [],      // detected column outlines
-  selectedIdx: -1,
-  dragMode: null,   // "draw" | "move" | "resize"
-  resizeCorner: null,
-  dragStart: null,  // { x, y } in image pixels
-  dragOriginBox: null,
-  draftBox: null,
-  nextId: 1
-};
-
-const cropModal = document.getElementById("cropStudioModal");
-const cropSourceImg = document.getElementById("cropSourceImg");
-const cropDrawCanvas = document.getElementById("cropDrawCanvas");
-const cropCanvasHolder = document.getElementById("cropCanvasHolder");
-const cropStageWrap = document.getElementById("cropStageWrap");
-
-function switchCropSourceMode(mode) {
-  cropState.sourceMode = mode;
-  document.querySelectorAll(".src-pill").forEach(b => b.classList.toggle("active", b.dataset.src === mode));
-  ["pdf", "web", "image"].forEach(m => {
-    const bar = document.getElementById("srcBar-" + m);
-    if (bar) bar.style.display = (m === mode) ? "flex" : "none";
-  });
-}
-document.querySelectorAll(".src-pill").forEach(b => b.addEventListener("click", () => switchCropSourceMode(b.dataset.src)));
-
-function openCropStudio(defaultMode) {
-  if (defaultMode) switchCropSourceMode(defaultMode);
-  cropModal.classList.add("show");
-  if (!cropState.imageBase64 && state.uploadedBase64) {
-    setCropStudioImage(state.uploadedBase64, "当前图片");
-  } else if (cropState.imageBase64) {
-    applyCropZoom();
-  }
-}
-function closeCropStudio() {
-  cropModal.classList.remove("show");
-}
-
-document.getElementById("btnOpenCropStudio").addEventListener("click", () => openCropStudio("pdf"));
-document.getElementById("btnLaunchCropModal").addEventListener("click", () => openCropStudio(state.uploadedBase64 ? "image" : "pdf"));
-document.getElementById("btnCloseCropStudio").addEventListener("click", closeCropStudio);
-
-function setCropStudioImage(dataUrl, metaLabel) {
-  cropState.imageBase64 = dataUrl;
-  cropState.boxes = [];
-  cropState.columns = [];
-  cropState.selectedIdx = -1;
-  cropSourceImg.onload = () => {
-    cropState.imgW = cropSourceImg.naturalWidth;
-    cropState.imgH = cropSourceImg.naturalHeight;
-    cropDrawCanvas.width = cropState.imgW;
-    cropDrawCanvas.height = cropState.imgH;
-    document.getElementById("cropEmptyHint").style.display = "none";
-    cropCanvasHolder.classList.add("show");
-    document.getElementById("cropImgMeta").textContent = `${metaLabel} · ${cropState.imgW}×${cropState.imgH}`;
-    document.getElementById("btnAutoDetectCols").disabled = false;
-    document.getElementById("btnAutoDetectRows").disabled = false;
-    document.getElementById("btnClearBoxes").disabled = false;
-    document.getElementById("btnCropExtractStyle").disabled = false;
-    document.getElementById("btnCropTraceBatch").disabled = false;
-    cropState.fitMode = true;
-    applyCropZoom();
-    renderCropOverlay();
-    renderCropBoxList();
-  };
-  cropSourceImg.src = dataUrl;
-
-  // Also sync to sidebar preview so both stay consistent
-  state.uploadedBase64 = dataUrl;
-  const sideImg = document.getElementById("imgPreview");
-  if (sideImg) {
-    sideImg.src = dataUrl;
-    document.getElementById("imgPreviewWrap").classList.add("show");
-    document.getElementById("btnExtractTemplate").disabled = false;
-    document.getElementById("btnTraceGlyphs").disabled = false;
-  }
-}
-
-function applyCropZoom() {
-  if (!cropState.imgW || !cropState.imgH) return;
-  if (cropState.fitMode) {
-    const availW = Math.max(300, cropStageWrap.clientWidth - 40);
-    const availH = Math.max(300, cropStageWrap.clientHeight - 40);
-    cropState.zoom = Math.min(1.0, availW / cropState.imgW, availH / cropState.imgH);
-    document.getElementById("lblZoom").textContent = "适应";
-  } else {
-    document.getElementById("lblZoom").textContent = Math.round(cropState.zoom * 100) + "%";
-  }
-  const dispW = Math.max(60, Math.round(cropState.imgW * cropState.zoom));
-  const dispH = Math.max(60, Math.round(cropState.imgH * cropState.zoom));
-  cropSourceImg.style.width = dispW + "px";
-  cropSourceImg.style.height = dispH + "px";
-  cropCanvasHolder.style.width = dispW + "px";
-  cropCanvasHolder.style.height = dispH + "px";
-}
-
-document.getElementById("btnZoomIn").addEventListener("click", () => {
-  cropState.fitMode = false;
-  cropState.zoom = Math.min(3.0, cropState.zoom * 1.25);
-  applyCropZoom();
-});
-document.getElementById("btnZoomOut").addEventListener("click", () => {
-  cropState.fitMode = false;
-  cropState.zoom = Math.max(0.15, cropState.zoom / 1.25);
-  applyCropZoom();
-});
-document.getElementById("btnZoomFit").addEventListener("click", () => {
-  cropState.fitMode = true;
-  applyCropZoom();
-});
-
-// --- PDF Loading & Paging ---
-async function loadPdfFileIntoCropStudio(file) {
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = async () => {
-    toast("正在渲染 PDF 第 1 页...");
-    try {
-      const dpi = parseInt(document.getElementById("selPdfDpi").value, 10) || 250;
-      const res = await api("/api/vision/load-pdf", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pdf_base64: reader.result, page: 1, dpi })
-      });
-      cropState.pdfId = res.pdf_id;
-      cropState.pdfPage = res.page;
-      cropState.pdfTotal = res.page_count;
-      updatePdfPagerUi();
-      setCropStudioImage(res.image_base64, `${file.name} (第 ${res.page}/${res.page_count} 页)`);
-      toast(`已加载 PDF（共 ${res.page_count} 页），可直接拉框或点击「按列自动检测」`);
-    } catch (err) { toast("PDF 加载失败: " + err.message); }
-  };
-  reader.readAsDataURL(file);
-}
-
-async function gotoPdfPage(pageNum) {
-  if (!cropState.pdfId) return;
-  const clamped = Math.max(1, Math.min(cropState.pdfTotal || 1, pageNum));
-  const dpi = parseInt(document.getElementById("selPdfDpi").value, 10) || 250;
-  try {
-    const res = await api("/api/vision/load-pdf", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pdf_id: cropState.pdfId, page: clamped, dpi })
-    });
-    cropState.pdfPage = res.page;
-    cropState.pdfTotal = res.page_count;
-    updatePdfPagerUi();
-    setCropStudioImage(res.image_base64, `PDF 第 ${res.page}/${res.page_count} 页 (${dpi} DPI)`);
-  } catch (err) { toast("翻页失败: " + err.message); }
-}
-
-function updatePdfPagerUi() {
-  document.getElementById("inpPdfPage").value = cropState.pdfPage;
-  document.getElementById("inpPdfPage").max = cropState.pdfTotal || 1;
-  document.getElementById("lblPdfTotal").textContent = cropState.pdfTotal || 0;
-  document.getElementById("btnPdfPrev").disabled = cropState.pdfPage <= 1;
-  document.getElementById("btnPdfNext").disabled = cropState.pdfPage >= cropState.pdfTotal;
-}
-
-const cropPdfFileInput = document.getElementById("cropPdfFileInput");
-document.getElementById("btnPickPdf").addEventListener("click", () => cropPdfFileInput.click());
-cropPdfFileInput.addEventListener("change", e => {
-  if (e.target.files[0]) loadPdfFileIntoCropStudio(e.target.files[0]);
-  e.target.value = "";
-});
-document.getElementById("btnPdfPrev").addEventListener("click", () => gotoPdfPage(cropState.pdfPage - 1));
-document.getElementById("btnPdfNext").addEventListener("click", () => gotoPdfPage(cropState.pdfPage + 1));
-document.getElementById("inpPdfPage").addEventListener("change", e => gotoPdfPage(parseInt(e.target.value, 10) || 1));
-document.getElementById("selPdfDpi").addEventListener("change", () => { if (cropState.pdfId) gotoPdfPage(cropState.pdfPage); });
-
-// --- Webpage URL Capture & Screen/Tab Frame Capture ---
-document.getElementById("btnCaptureUrl").addEventListener("click", async () => {
-  const url = document.getElementById("inpWebUrl").value.trim();
-  if (!url) return toast("请输入网页 URL");
-  const btn = document.getElementById("btnCaptureUrl");
-  btn.disabled = true; btn.textContent = "正在抓取...";
-  try {
-    const res = await api("/api/vision/capture-url", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        url,
-        full_page: document.getElementById("chkWebFullPage").checked,
-        width: 1440,
-        height: 1080
-      })
-    });
-    setCropStudioImage(res.image_base64, `网页截图 (${res.engine})`);
-    toast("网页抓取成功，可直接拉框选取文字！");
-  } catch (err) {
-    toast("网页抓取失败: " + err.message);
-  } finally {
-    btn.disabled = false; btn.textContent = "抓取网页截图";
-  }
-});
-
-document.getElementById("btnCaptureScreen").addEventListener("click", async () => {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-    return toast("当前浏览器不支持屏幕取帧，请直接截图后按 Ctrl+V 粘贴");
-  }
-  try {
-    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { cursor: "never" }, audio: false });
-    const video = document.createElement("video");
-    video.srcObject = stream;
-    await video.play();
-    await new Promise(r => setTimeout(r, 150));
-    const c = document.createElement("canvas");
-    c.width = video.videoWidth;
-    c.height = video.videoHeight;
-    c.getContext("2d").drawImage(video, 0, 0);
-    stream.getTracks().forEach(t => t.stop());
-    const dataUrl = c.toDataURL("image/png");
-    setCropStudioImage(dataUrl, "屏幕/标签页取帧");
-    toast("已捕获画面，可直接拉框取字！");
-  } catch (err) {
-    if (err.name !== "AbortError") toast("取帧取消或失败: " + err.message);
-  }
-});
-
-// --- Image File Pick & Drag-Drop onto Modal Stage ---
-const cropImgFileInput = document.getElementById("cropImgFileInput");
-document.getElementById("btnPickCropImg").addEventListener("click", () => cropImgFileInput.click());
-cropImgFileInput.addEventListener("change", e => {
-  const f = e.target.files[0];
-  if (f) loadUploadedFile(f);
-  e.target.value = "";
-});
-
-cropStageWrap.addEventListener("dragover", e => { e.preventDefault(); });
-cropStageWrap.addEventListener("drop", e => {
-  e.preventDefault();
-  const f = e.dataTransfer?.files?.[0];
-  if (!f) return;
-  if (f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")) {
-    switchCropSourceMode("pdf");
-    loadPdfFileIntoCropStudio(f);
-  } else if (f.type.startsWith("image/")) {
-    switchCropSourceMode("image");
-    loadUploadedFile(f);
-  }
-});
-
-// --- Auto-Detect Columns / Rows ---
-async function runAutoDetect(layoutMode) {
-  if (!cropState.imageBase64) return;
-  document.getElementById("cropLayoutMode").value = layoutMode;
-  toast(layoutMode.startsWith("vertical") ? "正在按列检测字符..." : "正在按行检测字符...");
-  try {
-    const cropArg = (cropState.selectedIdx >= 0 && cropState.boxes[cropState.selectedIdx])
-      ? cropState.boxes[cropState.selectedIdx].box
-      : null;
-    const res = await api("/api/vision/detect-layout", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        image_base64: cropState.imageBase64,
-        layout: layoutMode,
-        crop: cropArg,
-        remove_rulers: document.getElementById("chkCropRemoveRulers").checked
-      })
-    });
-    cropState.columns = res.columns || [];
-    const diags = res.diagnostics || [];
-    cropState.boxes = (res.boxes || []).map((b, i) => ({
-      id: cropState.nextId++,
-      box: b,
-      chars: "",
-      diag: diags[i] || { ok: true, warnings: [] }
-    }));
-    cropState.selectedIdx = cropState.boxes.length ? 0 : -1;
-    renderCropOverlay();
-    renderCropBoxList();
-    toast(`检测到 ${cropState.columns.length} 列/行，共 ${cropState.boxes.length} 个字符框${res.warning_count ? `（${res.warning_count} 处提示）` : ""}`);
-  } catch (err) { toast("自动检测失败: " + err.message); }
-}
-
-document.getElementById("btnAutoDetectCols").addEventListener("click", () => {
-  const cur = document.getElementById("cropLayoutMode").value;
-  runAutoDetect(cur === "vertical_ltr" ? "vertical_ltr" : "vertical_rtl");
-});
-document.getElementById("btnAutoDetectRows").addEventListener("click", () => runAutoDetect("horizontal_ltr"));
-document.getElementById("btnClearBoxes").addEventListener("click", () => {
-  cropState.boxes = [];
-  cropState.columns = [];
-  cropState.selectedIdx = -1;
-  renderCropOverlay();
-  renderCropBoxList();
-});
-
-// --- Canvas Coordinate Helpers & Interactive Drawing / Move / Resize ---
-function eventToImagePt(e) {
-  const rect = cropDrawCanvas.getBoundingClientRect();
-  const sx = cropState.imgW / Math.max(1, rect.width);
-  const sy = cropState.imgH / Math.max(1, rect.height);
-  return {
-    x: Math.max(0, Math.min(cropState.imgW, (e.clientX - rect.left) * sx)),
-    y: Math.max(0, Math.min(cropState.imgH, (e.clientY - rect.top) * sy))
-  };
-}
-
-function hitTestBoxes(pt) {
-  const handleR = Math.max(10, 12 / Math.max(0.2, cropState.zoom));
-  // Check selected box corners first
-  if (cropState.selectedIdx >= 0 && cropState.boxes[cropState.selectedIdx]) {
-    const [x, y, w, h] = cropState.boxes[cropState.selectedIdx].box;
-    const corners = [
-      ["tl", x, y], ["tr", x + w, y], ["bl", x, y + h], ["br", x + w, y + h]
-    ];
-    for (const [name, cx, cy] of corners) {
-      if (Math.hypot(pt.x - cx, pt.y - cy) <= handleR) {
-        return { type: "resize", idx: cropState.selectedIdx, corner: name };
-      }
-    }
-  }
-  // Check box interiors (topmost first)
-  for (let i = cropState.boxes.length - 1; i >= 0; i--) {
-    const [x, y, w, h] = cropState.boxes[i].box;
-    if (pt.x >= x && pt.x <= x + w && pt.y >= y && pt.y <= y + h) {
-      return { type: "move", idx: i };
-    }
-  }
-  return null;
-}
-
-cropDrawCanvas.addEventListener("pointerdown", e => {
-  if (!cropState.imageBase64 || e.button !== 0) return;
-  cropDrawCanvas.setPointerCapture(e.pointerId);
-  const pt = eventToImagePt(e);
-  const hit = hitTestBoxes(pt);
-  if (hit && hit.type === "resize") {
-    cropState.dragMode = "resize";
-    cropState.selectedIdx = hit.idx;
-    cropState.resizeCorner = hit.corner;
-    cropState.dragStart = pt;
-    cropState.dragOriginBox = [...cropState.boxes[hit.idx].box];
-  } else if (hit && hit.type === "move") {
-    cropState.dragMode = "move";
-    cropState.selectedIdx = hit.idx;
-    cropState.dragStart = pt;
-    cropState.dragOriginBox = [...cropState.boxes[hit.idx].box];
-    renderCropOverlay();
-    renderCropBoxList();
-  } else {
-    cropState.dragMode = "draw";
-    cropState.dragStart = pt;
-    cropState.draftBox = [pt.x, pt.y, 1, 1];
-  }
-});
-
-cropDrawCanvas.addEventListener("pointermove", e => {
-  if (!cropState.dragMode) return;
-  const pt = eventToImagePt(e);
-  if (cropState.dragMode === "draw") {
-    const x0 = Math.min(cropState.dragStart.x, pt.x);
-    const y0 = Math.min(cropState.dragStart.y, pt.y);
-    const w = Math.abs(pt.x - cropState.dragStart.x);
-    const h = Math.abs(pt.y - cropState.dragStart.y);
-    cropState.draftBox = [Math.round(x0), Math.round(y0), Math.round(w), Math.round(h)];
-    renderCropOverlay();
-  } else if (cropState.dragMode === "move" && cropState.selectedIdx >= 0) {
-    const [ox, oy, ow, oh] = cropState.dragOriginBox;
-    const nx = Math.max(0, Math.min(cropState.imgW - ow, Math.round(ox + pt.x - cropState.dragStart.x)));
-    const ny = Math.max(0, Math.min(cropState.imgH - oh, Math.round(oy + pt.y - cropState.dragStart.y)));
-    cropState.boxes[cropState.selectedIdx].box = [nx, ny, ow, oh];
-    renderCropOverlay();
-  } else if (cropState.dragMode === "resize" && cropState.selectedIdx >= 0) {
-    let [x0, y0, w, h] = cropState.dragOriginBox;
-    let x1 = x0 + w, y1 = y0 + h;
-    if (cropState.resizeCorner.includes("l")) x0 = Math.min(x1 - 12, Math.round(pt.x));
-    if (cropState.resizeCorner.includes("r")) x1 = Math.max(x0 + 12, Math.round(pt.x));
-    if (cropState.resizeCorner.includes("t")) y0 = Math.min(y1 - 12, Math.round(pt.y));
-    if (cropState.resizeCorner.includes("b")) y1 = Math.max(y0 + 12, Math.round(pt.y));
-    cropState.boxes[cropState.selectedIdx].box = [x0, y0, x1 - x0, y1 - y0];
-    renderCropOverlay();
-  }
-});
-
-cropDrawCanvas.addEventListener("pointerup", async e => {
-  if (!cropState.dragMode) return;
-  const mode = cropState.dragMode;
-  cropState.dragMode = null;
-  if (mode === "draw" && cropState.draftBox) {
-    const b = cropState.draftBox;
-    cropState.draftBox = null;
-    if (b[2] >= 12 && b[3] >= 12) {
-      let finalBox = b;
-      let diag = { ok: true, warnings: [] };
-      if (document.getElementById("chkCropAutoSnap").checked) {
-        try {
-          const res = await api("/api/vision/snap-box", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              image_base64: cropState.imageBase64,
-              box: b,
-              auto_expand: true,
-              remove_rulers: document.getElementById("chkCropRemoveRulers").checked
-            })
-          });
-          finalBox = res.box || b;
-          diag = res.diagnostics || diag;
-        } catch (err) {}
-      }
-      cropState.boxes.push({ id: cropState.nextId++, box: finalBox, chars: "", diag });
-      cropState.selectedIdx = cropState.boxes.length - 1;
-      renderCropOverlay();
-      renderCropBoxList();
-    } else {
-      renderCropOverlay();
-    }
-  } else if ((mode === "move" || mode === "resize") && cropState.selectedIdx >= 0) {
-    renderCropBoxList();
-  }
-});
-
-function getEffectiveCharLabel(idx) {
-  const item = cropState.boxes[idx];
-  if (item && item.chars.trim()) return item.chars.trim();
-  const batch = [...(document.getElementById("cropBatchChars").value || "").replace(/\s+/g, "")];
-  if (cropState.boxes.length === 1 && batch.length > 0) return batch.join("");
-  if (batch[idx]) return batch[idx];
-  return "";
-}
-
-function renderCropOverlay() {
-  const ctx = cropDrawCanvas.getContext("2d");
-  ctx.clearRect(0, 0, cropDrawCanvas.width, cropDrawCanvas.height);
-  const scaleInv = 1 / Math.max(0.2, cropState.zoom);
-  const lw = Math.max(2, Math.round(2 * scaleInv));
-  const fontSize = Math.max(13, Math.round(14 * scaleInv));
-
-  // Column frames (teal dashed)
-  if (cropState.columns && cropState.columns.length) {
-    ctx.save();
-    ctx.strokeStyle = "rgba(31,111,109,0.75)";
-    ctx.lineWidth = Math.max(1.5, lw * 0.8);
-    ctx.setLineDash([Math.round(8 * scaleInv), Math.round(6 * scaleInv)]);
-    cropState.columns.forEach(c => {
-      if (!c.bbox) return;
-      const [x, y, w, h] = c.bbox;
-      ctx.strokeRect(x - 3, y - 3, w + 6, h + 6);
-    });
-    ctx.restore();
-  }
-
-  // Character / ROI boxes
-  ctx.font = `bold ${fontSize}px sans-serif`;
-  cropState.boxes.forEach((item, idx) => {
-    const [x, y, w, h] = item.box;
-    const isSel = idx === cropState.selectedIdx;
-    const hasWarn = item.diag && item.diag.ok === false;
-    ctx.fillStyle = isSel ? "rgba(184,59,42,0.14)" : "rgba(31,111,109,0.08)";
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = isSel ? "#b83b2a" : (hasWarn ? "#d97706" : "#1f6f6d");
-    ctx.lineWidth = isSel ? lw * 1.4 : lw;
-    ctx.strokeRect(x, y, w, h);
-
-    const chLbl = getEffectiveCharLabel(idx);
-    const tag = chLbl ? `#${idx + 1} ${chLbl}` : `#${idx + 1}`;
-    const tagH = Math.round(fontSize * 1.38);
-    const tagW = Math.max(Math.round(fontSize * 1.8), ctx.measureText(tag).width + Math.round(10 * scaleInv));
-    const ty = Math.max(0, y - tagH);
-    ctx.fillStyle = isSel ? "#b83b2a" : "#1f6f6d";
-    ctx.fillRect(x, ty, tagW, tagH);
-    ctx.fillStyle = "#fff";
-    ctx.fillText(tag, x + Math.round(5 * scaleInv), ty + Math.round(fontSize * 1.05));
-
-    if (isSel) {
-      const hr = Math.max(5, Math.round(5.5 * scaleInv));
-      ctx.fillStyle = "#fff";
-      ctx.strokeStyle = "#b83b2a";
-      ctx.lineWidth = Math.max(1.5, lw * 0.8);
-      [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].forEach(([cx, cy]) => {
-        ctx.fillRect(cx - hr, cy - hr, hr * 2, hr * 2);
-        ctx.strokeRect(cx - hr, cy - hr, hr * 2, hr * 2);
-      });
-    }
-  });
-
-  // Draft box while dragging
-  if (cropState.draftBox) {
-    const [x, y, w, h] = cropState.draftBox;
-    ctx.save();
-    ctx.strokeStyle = "#b83b2a";
-    ctx.fillStyle = "rgba(184,59,42,0.12)";
-    ctx.lineWidth = lw;
-    ctx.setLineDash([Math.round(6 * scaleInv), Math.round(4 * scaleInv)]);
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeRect(x, y, w, h);
-    ctx.restore();
-  }
-}
-
-function makeCropThumbDataUrl(box) {
-  if (!cropSourceImg.naturalWidth) return "";
-  const [x, y, w, h] = box;
-  const c = document.createElement("canvas");
-  c.width = 44; c.height = 44;
-  const ctx = c.getContext("2d");
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, 44, 44);
-  const scale = Math.min(40 / Math.max(1, w), 40 / Math.max(1, h));
-  const dw = Math.max(1, w * scale), dh = Math.max(1, h * scale);
-  ctx.drawImage(cropSourceImg, x, y, w, h, (44 - dw) / 2, (44 - dh) / 2, dw, dh);
-  return c.toDataURL("image/png");
-}
-
-function renderCropBoxList() {
-  document.getElementById("cropBoxCount").textContent = cropState.boxes.length;
-  const list = document.getElementById("cropBoxList");
-  if (!cropState.boxes.length) {
-    list.innerHTML = `<div style="font-size:11px;color:var(--ink-mute);text-align:center;padding:12px 4px;">在左侧画面拖动画框，或点击「按列自动检测」</div>`;
-    return;
-  }
-  list.innerHTML = cropState.boxes.map((item, idx) => {
-    const [x, y, w, h] = item.box;
-    const isSel = idx === cropState.selectedIdx;
-    const ok = !item.diag || item.diag.ok !== false;
-    const thumb = makeCropThumbDataUrl(item.box);
-    const placeholder = getEffectiveCharLabel(idx) || `对应汉字 (框#${idx + 1})`;
-    return `
-      <div class="crop-box-item ${isSel ? "active" : ""}" data-cidx="${idx}">
-        <img class="crop-thumb" src="${thumb}" alt="#${idx + 1}" />
-        <div style="min-width:0;display:flex;flex-direction:column;gap:3px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
-            <strong style="font-size:11px;">#${idx + 1} · ${w}×${h}</strong>
-            <span class="${ok ? "badge-ok" : "badge-warn"}" title="${(item.diag?.warnings || []).join("；")}">${ok ? "完整" : "⚠ 检查"}</span>
-          </div>
-          <input type="text" class="crop-item-char" data-cidx="${idx}" value="${item.chars}" placeholder="${placeholder}" style="padding:2px 6px;font-size:12px;" />
-        </div>
-        <button class="sm ghost" data-cdel="${idx}" title="删除该选框" style="color:var(--accent);padding:2px 6px;">×</button>
-      </div>
-    `;
-  }).join("");
-
-  list.querySelectorAll(".crop-box-item").forEach(el => {
-    el.addEventListener("click", e => {
-      if (e.target.tagName === "INPUT" || e.target.tagName === "BUTTON") return;
-      cropState.selectedIdx = parseInt(el.dataset.cidx, 10);
-      renderCropOverlay();
-      renderCropBoxList();
-    });
-  });
-  list.querySelectorAll(".crop-item-char").forEach(inp => {
-    inp.addEventListener("input", e => {
-      const i = parseInt(inp.dataset.cidx, 10);
-      cropState.boxes[i].chars = e.target.value;
-      renderCropOverlay();
-    });
-  });
-  list.querySelectorAll("[data-cdel]").forEach(btn => {
-    btn.addEventListener("click", e => {
-      e.stopPropagation();
-      const i = parseInt(btn.dataset.cdel, 10);
-      cropState.boxes.splice(i, 1);
-      cropState.selectedIdx = Math.min(cropState.selectedIdx, cropState.boxes.length - 1);
-      renderCropOverlay();
-      renderCropBoxList();
-    });
-  });
-}
-
-document.getElementById("cropBatchChars").addEventListener("input", () => {
-  renderCropOverlay();
-  renderCropBoxList();
-});
-
-// --- Extract Style Template from Selected Boxes ---
-document.getElementById("btnCropExtractStyle").addEventListener("click", async () => {
-  if (!cropState.imageBase64) return;
-  const btn = document.getElementById("btnCropExtractStyle");
-  btn.disabled = true; btn.textContent = "正在分析框选字风...";
-  try {
-    const payload = {
-      image_base64: cropState.imageBase64,
-      apply: true,
-      layout: document.getElementById("cropLayoutMode").value,
-      remove_rulers: document.getElementById("chkCropRemoveRulers").checked,
-      auto_expand: document.getElementById("chkCropAutoSnap").checked
-    };
-    if (cropState.boxes.length) {
-      payload.boxes = cropState.boxes.map(b => b.box);
-    }
-    const res = await api("/api/master/extract-template", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    const a = res.analysis;
-    state.style = res.style;
-    state.style_template = res.style_template;
-    syncControlsFromStyle();
-    await refreshCurrentGlyphPreview();
-    await refreshSpecimen();
-    const m = a.measurements || {};
-    document.getElementById("cropActionStatus").textContent =
-      `已应用「${state.presets[a.detected_preset]?.label_zh || a.detected_preset}」风格模板（横${m.h_weight_upm}/竖${m.v_weight_upm}，采样 ${a.segmented_char_count} 字）`;
-    toast("已从框选区域提取字风模板并应用到整套字库！");
-  } catch (err) {
-    toast("提取失败: " + err.message);
-  } finally {
-    btn.disabled = false; btn.textContent = "从框选区域提取字风模板";
-  }
-});
-
-// --- Synchronous Multi-Box / Multi-Char Vectorization ---
-document.getElementById("btnCropTraceBatch").addEventListener("click", async () => {
-  if (!cropState.imageBase64) return;
-  const batchChars = (document.getElementById("cropBatchChars").value || "").replace(/\s+/g, "");
-  const hasPerBoxChars = cropState.boxes.some(b => b.chars.trim().length > 0);
-  if (!batchChars && !hasPerBoxChars) {
-    return toast("请先在右侧「批量对应汉字」或单个选框内输入对应汉字");
-  }
-  const btn = document.getElementById("btnCropTraceBatch");
-  btn.disabled = true; btn.textContent = "正在同步批量矢量化...";
-  try {
-    const payload = {
-      image_base64: cropState.imageBase64,
-      simplify: parseFloat(document.getElementById("cropSimplify").value) || 1.5,
-      smooth: parseFloat(document.getElementById("cropSmooth").value) || 0.22,
-      layout: document.getElementById("cropLayoutMode").value,
-      remove_rulers: document.getElementById("chkCropRemoveRulers").checked,
-      auto_expand: document.getElementById("chkCropAutoSnap").checked
-    };
-    if (hasPerBoxChars) {
-      payload.items = cropState.boxes
-        .map((b, idx) => ({ box: b.box, chars: getEffectiveCharLabel(idx) }))
-        .filter(it => it.chars.length > 0);
-    } else {
-      payload.chars = batchChars;
-      if (cropState.boxes.length) {
-        payload.boxes = cropState.boxes.map(b => b.box);
-      }
-    }
-
-    const res = await api("/api/glyph/from-image", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    const autoConv = document.getElementById("cropAutoConvertNodes").checked;
-    if (autoConv) {
-      for (const item of (res.added || [])) {
-        if (!item.char) continue;
-        await api("/api/glyph/convert-svg", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ char: item.char })
-        });
-      }
-    }
-    const firstChar = res.added?.[0]?.char;
-    if (firstChar) state.currentChar = firstChar;
-    state.showHandles = true;
-    await loadProject(true);
-    switchTab("strokes");
-    const warnCnt = res.completeness?.warning_count || 0;
-    toast(`已同步矢量化导入 ${res.added.length} 个汉字${warnCnt ? `（${warnCnt} 处边界提示）` : ""}`);
-    closeCropStudio();
-  } catch (err) {
-    toast("批量矢量化失败: " + err.message);
-  } finally {
-    btn.disabled = false; btn.textContent = "同步批量矢量化并导入字库";
-  }
-});
-
-// Close Crop Studio on Escape; Delete selected crop box when modal is open
-window.addEventListener("keydown", e => {
-  if (!cropModal.classList.contains("show")) return;
-  if (e.key === "Escape") { closeCropStudio(); return; }
-  const tag = (e.target && e.target.tagName || "").toLowerCase();
-  if (tag === "input" || tag === "textarea" || tag === "select") return;
-  if ((e.key === "Delete" || e.key === "Backspace") && cropState.selectedIdx >= 0) {
-    e.preventDefault();
-    cropState.boxes.splice(cropState.selectedIdx, 1);
-    cropState.selectedIdx = Math.min(cropState.selectedIdx, cropState.boxes.length - 1);
-    renderCropOverlay();
-    renderCropBoxList();
   }
 });
 

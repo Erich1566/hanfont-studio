@@ -27,40 +27,8 @@ from hanfont.stroke_templates import (
 from hanfont.strokes import STROKE_DISPATCH
 from hanfont.styles import STYLE_PRESETS, FontStyle, get_preset
 from hanfont.svg_import import load_svg_file
-from hanfont.sources import capture_webpage_screenshot, inspect_pdf, render_pdf_page
-from hanfont.vision import (
-    detect_image_layout,
-    extract_master_from_image,
-    trace_glyphs_from_image_detailed,
-)
+from hanfont.vision import extract_master_from_image, trace_glyphs_from_image
 
-
-
-def _parse_crop_arg(crop_str: Optional[str]) -> Optional[List[int]]:
-    if not crop_str:
-        return None
-    parts = [int(round(float(x.strip()))) for x in crop_str.split(",") if x.strip()]
-    if len(parts) != 4:
-        raise ValueError("--crop must be 4 comma-separated numbers: x,y,w,h")
-    return parts
-
-
-def _parse_boxes_arg(boxes_json: Optional[str]) -> Optional[List[List[int]]]:
-    if not boxes_json:
-        return None
-    raw = json.loads(boxes_json)
-    if not isinstance(raw, list) or not all(isinstance(b, list) and len(b) == 4 for b in raw):
-        raise ValueError("--boxes-json must be a JSON array of [x, y, w, h] boxes")
-    return [[int(round(float(v))) for v in b] for b in raw]
-
-
-def _parse_columns_arg(cols_str: Optional[str]) -> Optional[List[int]]:
-    if not cols_str:
-        return None
-    cols = [int(x.strip()) for x in cols_str.split(",") if x.strip()]
-    if not cols:
-        raise ValueError("--columns must be comma-separated 1-based column indices, e.g. 1 or 1,2")
-    return cols
 
 def _emit(payload: Dict[str, Any], as_json: bool) -> None:
     if as_json:
@@ -172,25 +140,6 @@ def _agent_schema() -> Dict[str, Any]:
                 ),
             },
             {
-                "name": "pdf info|render|detect|extract-chars|extract-style",
-                "usage": (
-                    "hanfont --json pdf info <file.pdf> | "
-                    "hanfont --json pdf detect <file.pdf> --page 1 --layout vertical_rtl --overlay-out overlay.png | "
-                    "hanfont --json pdf extract-chars <project_dir> --pdf <file.pdf> --page 1 --columns 1,2 --chars '天地玄黄' --verify-out verify.png | "
-                    "hanfont --json pdf extract-style <project_dir> --pdf <file.pdf> --page 1 --columns 1"
-                ),
-                "description": (
-                    "Deterministic, column-first PDF character extraction & synchronous multi-char vectorization. "
-                    "Eliminates ad-hoc cropping scripts: suppresses ancient-book rulers/borders, protects CJK radicals, "
-                    "auto-expands border-touching strokes, and emits completeness diagnostics + verification sheets."
-                ),
-            },
-            {
-                "name": "web capture",
-                "usage": "hanfont --json web capture <url> --out page.png [--width 1440] [--height 1080] [--full-page]",
-                "description": "Capture a high-DPI PNG screenshot of a webpage for style extraction or multi-char vectorization.",
-            },
-            {
                 "name": "skill install|print|manifest",
                 "usage": (
                     "hanfont --json skill manifest | "
@@ -249,10 +198,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_m_img.add_argument("project_dir")
     p_m_img.add_argument("--image", required=True, help="Path to reference Chinese text image (.png/.jpg/.webp)")
     p_m_img.add_argument("--expected-chars", type=int, help="Optional hint for number of characters in image")
-    p_m_img.add_argument("--layout", default="auto", choices=["auto", "vertical_rtl", "vertical_ltr", "horizontal_ltr"])
-    p_m_img.add_argument("--crop", help="Optional ROI box x,y,w,h")
-    p_m_img.add_argument("--boxes-json", help="Optional explicit JSON array of [x,y,w,h] boxes")
-    p_m_img.add_argument("--no-remove-rulers", action="store_true", help="Disable page border/ruler suppression")
     p_m_img.add_argument("--dry-run", action="store_true", help="Analyze image without saving to project")
 
     # style
@@ -324,13 +269,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_gimg.add_argument("--simplify", type=float, default=1.6, help="Max cubic Bézier fitting error in UPM units (default 1.6; smaller=tighter, larger=smoother)")
     p_gimg.add_argument("--corner-angle", type=float, default=40.0, help="Corner preservation threshold in degrees (default 40.0)")
     p_gimg.add_argument("--smooth", type=float, default=0.22, help="Cubic Bézier smoothness (0..0.5, default 0.22)")
-    p_gimg.add_argument("--layout", default="auto", choices=["auto", "vertical_rtl", "vertical_ltr", "horizontal_ltr"], help="Reading order (column-first recommended: vertical_rtl)")
-    p_gimg.add_argument("--crop", help="Optional ROI box x,y,w,h")
-    p_gimg.add_argument("--boxes-json", help="Optional explicit JSON array of [x,y,w,h] boxes")
-    p_gimg.add_argument("--columns", help="Optional 1-based column indices to extract synchronously, e.g. 1 or 1,2")
-    p_gimg.add_argument("--no-remove-rulers", action="store_true", help="Disable page border/ruler suppression")
-    p_gimg.add_argument("--no-auto-expand", action="store_true", help="Disable border-touch stroke protection expansion")
-    p_gimg.add_argument("--verify-out", help="Optional path to save a cropped-character verification contact sheet PNG")
 
     p_gd = g_sub.add_parser("delete", help="Delete a glyph")
     p_gd.add_argument("project_dir")
@@ -428,68 +366,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Apply to EVERY strokes-mode glyph in the project (font-wide unification)",
     )
 
-    # pdf (deterministic column-first PDF preview, detection & multi-char extraction)
-    p_pdf = sub.add_parser("pdf", help="Deterministic PDF inspection, column-first detection, and multi-char vectorization")
-    pdf_sub = p_pdf.add_subparsers(dest="pdf_cmd", required=True)
-
-    p_pdf_info = pdf_sub.add_parser("info", help="Inspect PDF page count and page dimensions")
-    p_pdf_info.add_argument("pdf_path", help="Path to input .pdf file")
-
-    p_pdf_ren = pdf_sub.add_parser("render", help="Render a PDF page to high-DPI PNG")
-    p_pdf_ren.add_argument("pdf_path", help="Path to input .pdf file")
-    p_pdf_ren.add_argument("--page", type=int, default=1, help="1-based page number (default 1)")
-    p_pdf_ren.add_argument("--dpi", type=int, default=250, help="Render DPI (default 250)")
-    p_pdf_ren.add_argument("--out", required=True, help="Output PNG path")
-
-    p_pdf_det = pdf_sub.add_parser("detect", help="Detect columns and character boxes on a PDF page (column-first)")
-    p_pdf_det.add_argument("pdf_path", help="Path to input .pdf file")
-    p_pdf_det.add_argument("--page", type=int, default=1, help="1-based page number (default 1)")
-    p_pdf_det.add_argument("--dpi", type=int, default=250, help="Render DPI (default 250)")
-    p_pdf_det.add_argument("--layout", default="vertical_rtl", choices=["vertical_rtl", "vertical_ltr", "horizontal_ltr", "auto"])
-    p_pdf_det.add_argument("--crop", help="Optional ROI box x,y,w,h (in rendered pixel coords)")
-    p_pdf_det.add_argument("--no-remove-rulers", action="store_true", help="Disable page border/ruler suppression")
-    p_pdf_det.add_argument("--overlay-out", help="Optional path to save annotated detection overlay PNG")
-
-    p_pdf_ext = pdf_sub.add_parser("extract-chars", help="Column-first synchronous multi-character vectorization from a PDF page")
-    p_pdf_ext.add_argument("project_dir", help="Target HanFont project directory")
-    p_pdf_ext.add_argument("--pdf", required=True, help="Path to input .pdf file")
-    p_pdf_ext.add_argument("--page", type=int, default=1, help="1-based page number (default 1)")
-    p_pdf_ext.add_argument("--dpi", type=int, default=250, help="Render DPI (default 250)")
-    p_pdf_ext.add_argument("--chars", required=True, help="Characters in reading order for the selected column(s)/boxes")
-    p_pdf_ext.add_argument("--layout", default="vertical_rtl", choices=["vertical_rtl", "vertical_ltr", "horizontal_ltr", "auto"])
-    p_pdf_ext.add_argument("--columns", help="1-based column indices to extract synchronously, e.g. 1 or 1,2")
-    p_pdf_ext.add_argument("--crop", help="Optional ROI box x,y,w,h")
-    p_pdf_ext.add_argument("--boxes-json", help="Optional explicit JSON array of [x,y,w,h] boxes")
-    p_pdf_ext.add_argument("--simplify", type=float, default=1.6)
-    p_pdf_ext.add_argument("--smooth", type=float, default=0.22)
-    p_pdf_ext.add_argument("--corner-angle", type=float, default=40.0)
-    p_pdf_ext.add_argument("--no-remove-rulers", action="store_true")
-    p_pdf_ext.add_argument("--no-auto-expand", action="store_true")
-    p_pdf_ext.add_argument("--verify-out", help="Optional path to save cropped-character verification contact sheet PNG")
-
-    p_pdf_st = pdf_sub.add_parser("extract-style", help="Extract font style template directly from a PDF page / column")
-    p_pdf_st.add_argument("project_dir", help="Target HanFont project directory")
-    p_pdf_st.add_argument("--pdf", required=True, help="Path to input .pdf file")
-    p_pdf_st.add_argument("--page", type=int, default=1, help="1-based page number (default 1)")
-    p_pdf_st.add_argument("--dpi", type=int, default=250, help="Render DPI (default 250)")
-    p_pdf_st.add_argument("--layout", default="vertical_rtl", choices=["vertical_rtl", "vertical_ltr", "horizontal_ltr", "auto"])
-    p_pdf_st.add_argument("--columns", help="Optional 1-based column indices to sample")
-    p_pdf_st.add_argument("--crop", help="Optional ROI box x,y,w,h")
-    p_pdf_st.add_argument("--boxes-json", help="Optional explicit JSON array of [x,y,w,h] boxes")
-    p_pdf_st.add_argument("--no-remove-rulers", action="store_true")
-    p_pdf_st.add_argument("--dry-run", action="store_true")
-
-    # web (deterministic webpage screenshot capture)
-    p_web = sub.add_parser("web", help="Capture webpage screenshots for style extraction or vectorization")
-    web_sub = p_web.add_subparsers(dest="web_cmd", required=True)
-    p_web_cap = web_sub.add_parser("capture", help="Capture a high-DPI PNG screenshot of a webpage")
-    p_web_cap.add_argument("url", help="Target http:// or https:// webpage URL")
-    p_web_cap.add_argument("--out", required=True, help="Output PNG path")
-    p_web_cap.add_argument("--width", type=int, default=1440)
-    p_web_cap.add_argument("--height", type=int, default=1080)
-    p_web_cap.add_argument("--full-page", action="store_true")
-    p_web_cap.add_argument("--wait-ms", type=int, default=1500)
-
     # skill (embedded AGENT_SKILL.md for frozen exe / agent onboarding)
     p_skill = sub.add_parser("skill", help="Access the bundled Agent Skill guide")
     s_sub = p_skill.add_subparsers(dest="skill_cmd", required=True)
@@ -554,10 +430,6 @@ def main(argv: Optional[List[str]] = None) -> int:
                 analysis = extract_master_from_image(
                     image_path=args.image,
                     expected_chars=args.expected_chars,
-                    crop=_parse_crop_arg(args.crop),
-                    boxes=_parse_boxes_arg(args.boxes_json),
-                    layout=args.layout,
-                    remove_rulers=not args.no_remove_rulers,
                 )
                 applied = False
                 if not args.dry_run:
@@ -663,22 +535,15 @@ def main(argv: Optional[List[str]] = None) -> int:
                 proj.put_glyph(rec)
                 data = {"glyph": rec.to_dict(), "svg_path": svg_d}
             elif args.glyph_cmd == "from-image":
-                detailed = trace_glyphs_from_image_detailed(
+                records = trace_glyphs_from_image(
                     chars=args.chars,
                     image_path=args.image,
                     simplify=args.simplify,
                     smooth=args.smooth,
                     corner_angle_deg=args.corner_angle,
-                    layout=args.layout,
-                    crop=_parse_crop_arg(args.crop),
-                    boxes=_parse_boxes_arg(args.boxes_json),
-                    columns=_parse_columns_arg(args.columns),
-                    remove_rulers=not args.no_remove_rulers,
-                    auto_expand=not args.no_auto_expand,
-                    verify_out=args.verify_out,
                 )
                 added = []
-                for rec in detailed["records"]:
+                for rec in records:
                     proj.put_glyph(rec)
                     added.append(
                         {
@@ -687,15 +552,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                             "contour_count": len(rec.svg_paths),
                         }
                     )
-                data = {
-                    "added_count": len(added),
-                    "added": added,
-                    "total_glyphs": len(proj.glyphs),
-                    "layout_detected": detailed["layout_detected"],
-                    "boxes": detailed["boxes"],
-                    "completeness": detailed["completeness"],
-                    "verify_path": detailed["verify_path"],
-                }
+                data = {"added_count": len(added), "added": added, "total_glyphs": len(proj.glyphs)}
             elif args.glyph_cmd == "delete":
                 removed = proj.delete_glyph(args.char)
                 data = {"char": args.char, "deleted": removed}
@@ -824,142 +681,6 @@ def main(argv: Optional[List[str]] = None) -> int:
                 raise ValueError(f"Unknown template subcommand: {args.template_cmd}")
             _emit({"ok": True, "command": f"template.{args.template_cmd}", "data": data}, as_json)
             return 0
-
-        if cmd == "pdf":
-            if args.pdf_cmd == "info":
-                data = inspect_pdf(pdf_path=args.pdf_path)
-            elif args.pdf_cmd == "render":
-                rendered = render_pdf_page(pdf_path=args.pdf_path, page=args.page, dpi=args.dpi)
-                out_p = Path(args.out)
-                out_p.parent.mkdir(parents=True, exist_ok=True)
-                out_p.write_bytes(rendered["png_bytes"])
-                data = {
-                    "pdf_path": str(Path(args.pdf_path).resolve()),
-                    "page": rendered["page"],
-                    "page_count": rendered["page_count"],
-                    "dpi": rendered["dpi"],
-                    "image_size": [rendered["width"], rendered["height"]],
-                    "out_path": str(out_p.resolve()),
-                    "backend": rendered["backend"],
-                }
-            elif args.pdf_cmd == "detect":
-                rendered = render_pdf_page(pdf_path=args.pdf_path, page=args.page, dpi=args.dpi)
-                info = detect_image_layout(
-                    image_bytes=rendered["png_bytes"],
-                    layout=args.layout,
-                    crop=_parse_crop_arg(args.crop),
-                    remove_rulers=not args.no_remove_rulers,
-                    overlay_out=args.overlay_out,
-                )
-                data = {
-                    "pdf_path": str(Path(args.pdf_path).resolve()),
-                    "page": rendered["page"],
-                    "page_count": rendered["page_count"],
-                    "dpi": rendered["dpi"],
-                    **info,
-                }
-            elif args.pdf_cmd == "extract-chars":
-                proj = FontProject.load(args.project_dir)
-                rendered = render_pdf_page(pdf_path=args.pdf, page=args.page, dpi=args.dpi)
-                detailed = trace_glyphs_from_image_detailed(
-                    chars=args.chars,
-                    image_bytes=rendered["png_bytes"],
-                    simplify=args.simplify,
-                    smooth=args.smooth,
-                    corner_angle_deg=args.corner_angle,
-                    layout=args.layout,
-                    crop=_parse_crop_arg(args.crop),
-                    boxes=_parse_boxes_arg(args.boxes_json),
-                    columns=_parse_columns_arg(args.columns),
-                    remove_rulers=not args.no_remove_rulers,
-                    auto_expand=not args.no_auto_expand,
-                    verify_out=args.verify_out,
-                )
-                added = []
-                for rec in detailed["records"]:
-                    proj.put_glyph(rec)
-                    added.append(
-                        {
-                            "char": rec.char,
-                            "unicode": f"U+{rec.codepoint:04X}",
-                            "contour_count": len(rec.svg_paths),
-                        }
-                    )
-                data = {
-                    "pdf_path": str(Path(args.pdf).resolve()),
-                    "page": rendered["page"],
-                    "dpi": rendered["dpi"],
-                    "added_count": len(added),
-                    "added": added,
-                    "total_glyphs": len(proj.glyphs),
-                    "layout_detected": detailed["layout_detected"],
-                    "boxes": detailed["boxes"],
-                    "completeness": detailed["completeness"],
-                    "verify_path": detailed["verify_path"],
-                }
-            elif args.pdf_cmd == "extract-style":
-                proj = FontProject.load(args.project_dir)
-                rendered = render_pdf_page(pdf_path=args.pdf, page=args.page, dpi=args.dpi)
-                sel_boxes = _parse_boxes_arg(args.boxes_json)
-                sel_cols = _parse_columns_arg(args.columns)
-                if sel_cols and not sel_boxes:
-                    det = detect_image_layout(
-                        image_bytes=rendered["png_bytes"],
-                        layout=args.layout,
-                        crop=_parse_crop_arg(args.crop),
-                        remove_rulers=not args.no_remove_rulers,
-                    )
-                    col_map = {int(c["col_index"]): c for c in det["columns"]}
-                    sel_boxes = []
-                    for ci in sel_cols:
-                        if ci not in col_map:
-                            raise ValueError(f"Column {ci} not found (available: {sorted(col_map.keys())})")
-                        sel_boxes.extend(col_map[ci]["boxes"])
-                analysis = extract_master_from_image(
-                    image_bytes=rendered["png_bytes"],
-                    crop=_parse_crop_arg(args.crop) if not sel_boxes else None,
-                    boxes=sel_boxes,
-                    layout=args.layout,
-                    remove_rulers=not args.no_remove_rulers,
-                )
-                applied = False
-                if not args.dry_run:
-                    proj.style = FontStyle.from_dict(analysis["style"])
-                    proj.set_style_template(analysis.get("style_template"))
-                    applied = True
-                data = {
-                    "pdf_path": str(Path(args.pdf).resolve()),
-                    "page": rendered["page"],
-                    "dpi": rendered["dpi"],
-                    "applied": applied,
-                    **analysis,
-                }
-            else:
-                raise ValueError(f"Unknown pdf subcommand: {args.pdf_cmd}")
-            _emit({"ok": True, "command": f"pdf.{args.pdf_cmd}", "data": data}, as_json)
-            return 0
-
-        if cmd == "web":
-            if args.web_cmd == "capture":
-                cap = capture_webpage_screenshot(
-                    url=args.url,
-                    width=args.width,
-                    height=args.height,
-                    full_page=args.full_page,
-                    wait_ms=args.wait_ms,
-                )
-                out_p = Path(args.out)
-                out_p.parent.mkdir(parents=True, exist_ok=True)
-                out_p.write_bytes(cap["png_bytes"])
-                data = {
-                    "url": cap["url"],
-                    "engine": cap["engine"],
-                    "image_size": [cap["width"], cap["height"]],
-                    "out_path": str(out_p.resolve()),
-                }
-                _emit({"ok": True, "command": "web.capture", "data": data}, as_json)
-                return 0
-            raise ValueError(f"Unknown web subcommand: {args.web_cmd}")
 
         if cmd == "skill":
             if args.skill_cmd == "install":

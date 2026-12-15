@@ -24,7 +24,6 @@ def _candidate_dirs() -> List[Path]:
     if meipass:
         cands.append(Path(meipass))
     pkg_dir = Path(__file__).parent
-    cands.append(pkg_dir / "skills")  # hanfont/skills/AGENT_SKILL.md (wheel layout)
     cands.append(pkg_dir)          # hanfont/AGENT_SKILL.md (pip install layout)
     cands.append(pkg_dir.parent)   # repo root AGENT_SKILL.md (source layout)
     return cands
