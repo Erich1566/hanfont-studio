@@ -2855,8 +2855,14 @@ async function runAutoDetect(layoutMode) {
   document.getElementById("cropLayoutMode").value = layoutMode;
   toast(layoutMode.startsWith("vertical") ? "正在按列检测字符..." : "正在按行检测字符...");
   try {
-    const cropArg = (cropState.selectedIdx >= 0 && cropState.boxes[cropState.selectedIdx])
-      ? cropState.boxes[cropState.selectedIdx].box
+    const selItem = (cropState.selectedIdx >= 0 && cropState.boxes[cropState.selectedIdx])
+      ? cropState.boxes[cropState.selectedIdx]
+      : null;
+    const cropArg = selItem ? selItem.box : null;
+    const selChars = selItem ? selItem.chars.replace(/\s+/g, "") : "";
+    const batchChars = (document.getElementById("cropBatchChars").value || "").replace(/\s+/g, "");
+    const expectedChars = (cropArg && (selChars.length >= 2 || (cropState.boxes.length === 1 && batchChars.length >= 2)))
+      ? (selChars.length >= 2 ? selChars.length : batchChars.length)
       : null;
     const res = await api("/api/vision/detect-layout", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -2864,6 +2870,7 @@ async function runAutoDetect(layoutMode) {
         image_base64: cropState.imageBase64,
         layout: layoutMode,
         crop: cropArg,
+        expected_chars: expectedChars,
         remove_rulers: document.getElementById("chkCropRemoveRulers").checked
       })
     });

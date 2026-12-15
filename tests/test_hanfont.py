@@ -524,5 +524,73 @@ class TestHanFontV1(unittest.TestCase):
             self.assertGreater(span_y, 350.0)
 
 
+    def test_v11_single_column_multi_char_with_radicals_and_broken_ruler(self) -> None:
+        """Regression: single-column multi-char segmentation on yellowed ancient-book scan with broken vertical ruler + left-right & top-bottom split radicals."""
+        import cv2
+        import numpy as np
+        from hanfont.vision import detect_image_layout, trace_glyphs_from_image_detailed
+
+        with tempfile.TemporaryDirectory(prefix="hf_col_") as tmp:
+            page = np.full((760, 480), 188, dtype=np.uint8)
+            page[:25, :] = 18
+            page[-25:, :] = 18
+            page[:, :25] = 18
+            page[:, -25:] = 18
+            page[25:735, 25:75] = 252  # bright white edge to skew global Otsu
+
+            # Column box around x=180..300, y=70..690
+            col_x0, col_y0, col_w, col_h = 180, 70, 120, 620
+            # Broken vertical ruler line inside left edge of column box (x=184)
+            for seg_y in range(80, 670, 55):
+                cv2.line(page, (184, seg_y), (184, min(680, seg_y + 42)), 40, 2)
+
+            # 5 characters stacked vertically at y centers: 130, 250, 370, 490, 610 (each ~82x82)
+            expected_centers_y = []
+            for idx in range(5):
+                cy = 130 + idx * 120
+                expected_centers_y.append(cy)
+                if idx in (0, 3):
+                    # Left-right split radical character (like 明/汉)
+                    cv2.rectangle(page, (205, cy - 38), (232, cy + 38), 26, -1)
+                    cv2.rectangle(page, (250, cy - 38), (282, cy + 38), 26, -1)
+                elif idx in (1, 4):
+                    # Top-bottom split radical character (like 字/思/古) with internal horizontal gap
+                    cv2.rectangle(page, (206, cy - 38), (280, cy - 8), 26, -1)
+                    cv2.rectangle(page, (206, cy + 8), (280, cy + 38), 26, -1)
+                else:
+                    # Single connected character (cross)
+                    cv2.rectangle(page, (205, cy - 10), (282, cy + 10), 26, -1)
+                    cv2.rectangle(page, (234, cy - 38), (254, cy + 38), 26, -1)
+
+            img_path = Path(tmp) / "single_col.png"
+            cv2.imwrite(str(img_path), page)
+
+            col_box = [col_x0, col_y0, col_w, col_h]
+            info = detect_image_layout(
+                image_path=img_path,
+                layout="vertical_rtl",
+                crop=col_box,
+                remove_rulers=True,
+                expected_count=5,
+            )
+            self.assertEqual(len(info["columns"]), 1, f"Single column should not split into {len(info['columns'])} columns")
+            self.assertEqual(len(info["boxes"]), 5)
+            for idx, (bx, by, bw, bh) in enumerate(info["boxes"]):
+                mid_y = by + bh / 2.0
+                self.assertAlmostEqual(mid_y, expected_centers_y[idx], delta=12.0, msg=f"Char #{idx+1} misaligned: {(bx, by, bw, bh)}")
+                self.assertGreaterEqual(bw, 65, f"Char #{idx+1} width clipped (left-right radical split?): {bw}")
+                self.assertGreaterEqual(bh, 65, f"Char #{idx+1} height clipped (top-bottom radical split?): {bh}")
+
+            traced = trace_glyphs_from_image_detailed(
+                items=[{"box": col_box, "chars": "天地玄黄宇"}],
+                image_path=img_path,
+                layout="vertical_rtl",
+                remove_rulers=True,
+                auto_expand=False,
+            )
+            self.assertEqual(len(traced["records"]), 5)
+            self.assertEqual("".join(r.char for r in traced["records"]), "天地玄黄宇")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

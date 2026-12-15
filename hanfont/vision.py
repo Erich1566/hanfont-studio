@@ -955,6 +955,69 @@ def _read_raw_image_bytes(image_path: Path | str | None = None, image_bytes: byt
     raise ValueError("Provide either image_path or image_bytes")
 
 
+def _detect_layout_on_gray_roi(
+    gray: np.ndarray,
+    crop: Optional[Sequence[int | float]],
+    layout: str = "auto",
+    remove_rulers: bool = True,
+    expected_count: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Run layout/character segmentation using LOCAL binarization inside `crop` (when provided)
+    so yellowed ancient-book paper, uneven scan lighting, or dark PDF page margins never corrupt
+    column-to-character segmentation."""
+    img_h, img_w = gray.shape[:2]
+    if crop is None:
+        ink, _otsu, _dark = _binarize_ink(gray)
+        return detect_layout_from_ink(
+            ink,
+            layout=layout,
+            crop=None,
+            remove_rulers=remove_rulers,
+            expected_count=expected_count,
+        )
+
+    cx = max(0, min(img_w - 1, int(round(crop[0]))))
+    cy = max(0, min(img_h - 1, int(round(crop[1]))))
+    cx1 = max(cx + 1, min(img_w, int(round(crop[0] + max(1, crop[2])))))
+    cy1 = max(cy + 1, min(img_h, int(round(crop[1] + max(1, crop[3])))))
+    cw, ch = cx1 - cx, cy1 - cy
+    roi_gray = gray[cy:cy1, cx:cx1]
+    roi_ink, _otsu, _dark = _binarize_ink(roi_gray)
+    # Run detect_layout_from_ink on the locally binarized ROI and map coordinates back to full image
+    sub = detect_layout_from_ink(
+        roi_ink,
+        layout=layout,
+        crop=[0, 0, cw, ch],
+        remove_rulers=remove_rulers,
+        expected_count=expected_count,
+    )
+    def _shift(b: Sequence[int]) -> List[int]:
+        return [int(b[0]) + cx, int(b[1]) + cy, int(b[2]), int(b[3])]
+
+    shifted_boxes = [_shift(b) for b in sub["boxes"]]
+    shifted_cols = []
+    for col in sub["columns"]:
+        sc = dict(col)
+        sc["bbox"] = _shift(col["bbox"])
+        sc["boxes"] = [_shift(b) for b in col["boxes"]]
+        shifted_cols.append(sc)
+    shifted_diags = []
+    for d in sub["diagnostics"]:
+        sd = dict(d)
+        sd["box"] = _shift(d["box"])
+        shifted_diags.append(sd)
+
+    return {
+        "layout_detected": sub["layout_detected"],
+        "image_size": [img_w, img_h],
+        "crop": [cx, cy, cw, ch],
+        "columns": shifted_cols,
+        "boxes": shifted_boxes,
+        "diagnostics": shifted_diags,
+        "warning_count": sub["warning_count"],
+    }
+
+
 def detect_image_layout(
     image_path: Path | str | None = None,
     image_bytes: bytes | None = None,
@@ -967,11 +1030,10 @@ def detect_image_layout(
     """Detect columns/rows and character bounding boxes with completeness diagnostics."""
     raw = _read_raw_image_bytes(image_path=image_path, image_bytes=image_bytes)
     gray = _load_image_gray(image_bytes=raw)
-    ink, _otsu_val, _dark = _binarize_ink(gray)
-    info = detect_layout_from_ink(
-        ink,
-        layout=layout,
+    info = _detect_layout_on_gray_roi(
+        gray,
         crop=crop,
+        layout=layout,
         remove_rulers=remove_rulers,
         expected_count=expected_count,
     )
@@ -1029,7 +1091,7 @@ def extract_style_template_from_image(
             bw, bh = bx[2], bx[3]
             # If user boxed a multi-char column/row, auto-split into individual chars for accurate measurement
             if bw > bh * 1.65 or bh > bw * 1.65:
-                sub_info = detect_layout_from_ink(work_ink, layout=layout, crop=bx, remove_rulers=False)
+                sub_info = _detect_layout_on_gray_roi(gray, crop=bx, layout=layout, remove_rulers=remove_rulers)
                 resolved_boxes.extend([tuple(int(v) for v in sb) for sb in sub_info["boxes"]])
             else:
                 resolved_boxes.append(bx)
@@ -1429,11 +1491,11 @@ def trace_glyphs_from_image_detailed(
                 snapped = expand_box_to_complete_ink(work_ink, it_box) if auto_expand else tuple(int(round(v)) for v in it_box)
                 pairs.append((it_chars[0], snapped))
             else:
-                sub_info = detect_layout_from_ink(
-                    work_ink,
-                    layout=layout,
+                sub_info = _detect_layout_on_gray_roi(
+                    gray,
                     crop=it_box,
-                    remove_rulers=False,
+                    layout=layout,
+                    remove_rulers=remove_rulers,
                     expected_count=len(it_chars),
                 )
                 layout_detected = sub_info["layout_detected"]
@@ -1456,11 +1518,11 @@ def trace_glyphs_from_image_detailed(
                     final_b = expand_box_to_complete_ink(work_ink, b) if auto_expand else tuple(int(round(v)) for v in b)
                     pairs.append((ch, final_b))
             elif len(boxes) == 1 and len(clean_chars) > 1:
-                info = detect_layout_from_ink(
-                    work_ink,
-                    layout=layout,
+                info = _detect_layout_on_gray_roi(
+                    gray,
                     crop=boxes[0],
-                    remove_rulers=False,
+                    layout=layout,
+                    remove_rulers=remove_rulers,
                     expected_count=len(clean_chars),
                 )
                 layout_detected = info["layout_detected"]
@@ -1476,7 +1538,7 @@ def trace_glyphs_from_image_detailed(
                 # Multiple boxes that may themselves contain multiple characters (e.g. multiple columns)
                 collected: List[Tuple[int, int, int, int]] = []
                 for b in boxes:
-                    sub_info = detect_layout_from_ink(work_ink, layout=layout, crop=b, remove_rulers=False)
+                    sub_info = _detect_layout_on_gray_roi(gray, crop=b, layout=layout, remove_rulers=remove_rulers)
                     layout_detected = sub_info["layout_detected"]
                     collected.extend([tuple(int(v) for v in sb) for sb in sub_info["boxes"]])
                 if len(collected) != len(clean_chars):
@@ -1519,11 +1581,11 @@ def trace_glyphs_from_image_detailed(
                 final_b = expand_box_to_complete_ink(work_ink, sb) if auto_expand else sb
                 pairs.append((ch, final_b))
         else:
-            info = detect_layout_from_ink(
-                work_ink,
-                layout=layout,
+            info = _detect_layout_on_gray_roi(
+                gray,
                 crop=crop,
-                remove_rulers=False,
+                layout=layout,
+                remove_rulers=remove_rulers,
                 expected_count=len(clean_chars),
             )
             layout_detected = info["layout_detected"]

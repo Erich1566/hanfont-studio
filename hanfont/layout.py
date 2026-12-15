@@ -215,6 +215,147 @@ def _find_1d_runs(proj: np.ndarray, min_val: float = 0.0) -> List[Tuple[int, int
     return runs
 
 
+def _trim_interval_to_ink(proj: np.ndarray, a: int, b: int, noise_floor: float = 0.0) -> Tuple[int, int]:
+    sub = proj[a:b]
+    nz = np.where(sub > noise_floor)[0]
+    if len(nz) == 0:
+        nz = np.where(sub > 0)[0]
+    if len(nz) == 0:
+        return (a, b)
+    return (a + int(nz[0]), a + int(nz[-1]) + 1)
+
+
+def _segment_1d_dp(
+    proj: np.ndarray,
+    start: int,
+    end: int,
+    count: int,
+    cell_size: float,
+) -> List[Tuple[int, int]]:
+    """Globally optimal Dynamic Programming segmentation of `proj[start:end]` into `count` characters.
+
+    Strongly prefers zero-ink whitespace valleys centered between characters while softly
+    regularizing segment lengths near `pitch = (end - start) / count` so internal gaps inside
+    top-bottom or left-right radicals (字/思/古/明/汉) are never mistaken for character boundaries.
+    """
+    span = end - start
+    if count <= 1 or span < count * 6:
+        return [(start, end)]
+
+    sub = proj[start:end].astype(np.float64)
+    norm = max(1.0, float(cell_size), float(np.percentile(sub, 90)))
+    # Build per-position cut cost on local coordinates [0..span]
+    # Zero-ink positions get 0 cost (plus tiny bonus for being near center of a gap);
+    # cutting through ink gets a strong penalty so strokes are never sliced when a gap exists.
+    cut_cost = np.zeros(span + 1, dtype=np.float64)
+    # Identify zero/near-zero runs to reward gap centers
+    low_thresh = max(0.0, norm * 0.02)
+    is_low = sub <= low_thresh
+    gap_bonus = np.zeros(span + 1, dtype=np.float64)
+    i = 0
+    while i < span:
+        if is_low[i]:
+            j = i
+            while j < span and is_low[j]:
+                j += 1
+            mid = 0.5 * (i + j)
+            half = max(1.0, 0.5 * (j - i))
+            for idx_g in range(i, j + 1):
+                # Small preference (-0.08) for the midpoint of a whitespace gap
+                gap_bonus[idx_g] = -0.08 * (1.0 - min(1.0, abs(idx_g - mid) / half))
+            i = j
+        else:
+            i += 1
+
+    for pos in range(1, span):
+        val = min(sub[pos - 1], sub[pos])
+        if val <= low_thresh:
+            cut_cost[pos] = gap_bonus[pos]
+        else:
+            cut_cost[pos] = 2.2 + 12.0 * (val / norm)
+
+    # Downsample DP grid if span is very large (>520px) for <3ms speed, then refine locally
+    step = max(1, span // 360)
+    grid = list(range(0, span, step))
+    if grid[-1] != span:
+        grid.append(span)
+    m = len(grid)
+
+    pitch = span / float(count)
+    min_h = max(6.0, pitch * 0.42)
+    max_h = max(min_h + 4.0, pitch * 1.62)
+
+    INF = 1e18
+    dp = np.full((count + 1, m), INF, dtype=np.float64)
+    parent = np.full((count + 1, m), -1, dtype=np.int32)
+    dp[0, 0] = 0.0
+
+    for k in range(1, count + 1):
+        for j in range(k, m):
+            yj = grid[j]
+            if k == count and j != m - 1:
+                continue
+            # Only consider valid previous cut points within [min_h, max_h]
+            best_val = INF
+            best_p = -1
+            c_cut = 0.0 if k == count else cut_cost[yj]
+            for p in range(k - 1, j):
+                if dp[k - 1, p] >= INF * 0.5:
+                    continue
+                h = yj - grid[p]
+                if h < min_h:
+                    break
+                if h > max_h:
+                    continue
+                reg = ((h - pitch) / pitch) ** 2 * 1.8
+                cand = dp[k - 1, p] + reg + c_cut
+                if cand < best_val:
+                    best_val = cand
+                    best_p = p
+            dp[k, j] = best_val
+            parent[k, j] = best_p
+
+    # Fallback to uniform-pitch local-valley search if strict bounds couldn't reach end
+    if parent[count, m - 1] < 0:
+        cuts = [0]
+        for k in range(1, count):
+            target = int(round(span * k / count))
+            win = max(4, int(round(pitch * 0.30)))
+            lo = max(cuts[-1] + max(4, int(pitch * 0.35)), target - win)
+            hi = min(span - max(4, int(pitch * 0.35)), target + win)
+            if lo < hi:
+                best_pos = lo + int(np.argmin(cut_cost[lo : hi + 1]))
+            else:
+                best_pos = min(span - 1, max(cuts[-1] + 1, target))
+            cuts.append(best_pos)
+        cuts.append(span)
+    else:
+        cuts_rev = [grid[m - 1]]
+        curr = m - 1
+        for k in range(count, 0, -1):
+            curr = int(parent[k, curr])
+            cuts_rev.append(grid[curr])
+        cuts = list(reversed(cuts_rev))
+        # Refine each interior cut within +-step to exact minimum cut_cost
+        if step > 1:
+            for k in range(1, count):
+                lo = max(cuts[k - 1] + 4, cuts[k] - step)
+                hi = min(cuts[k + 1] - 4, cuts[k] + step)
+                if lo < hi:
+                    cuts[k] = lo + int(np.argmin(cut_cost[lo : hi + 1]))
+
+    intervals: List[Tuple[int, int]] = []
+    for k in range(count):
+        a = start + cuts[k]
+        b = start + cuts[k + 1]
+        ta, tb = _trim_interval_to_ink(proj, a, b, noise_floor=low_thresh)
+        if tb > ta:
+            intervals.append((ta, tb))
+        else:
+            intervals.append((a, b))
+    return intervals
+
+
 def _segment_1d_with_square_envelope(
     proj: np.ndarray,
     cell_size: float,
@@ -222,78 +363,54 @@ def _segment_1d_with_square_envelope(
 ) -> List[Tuple[int, int]]:
     """Segment a 1D ink projection into character intervals while protecting CJK radicals.
 
-    Uses `cell_size` (column width for vertical text, row height for horizontal text) as the
-    natural square character envelope so multi-radical characters (明/汉/字/思/早) stay intact,
-    while merged multi-character runs (>1.55 * cell_size) split at the deepest ink valleys.
+    - When `expected_count >= 2` is known, uses globally optimal Dynamic Programming over
+      whitespace valleys + uniform pitch regularization so every character stays complete.
+    - When `expected_count` is unknown, groups radical runs inside a square `cell_size`
+      envelope and uses DP to split any touching multi-character runs (>1.55 * cell_size).
     """
-    runs = _find_1d_runs(proj)
+    runs = _find_1d_runs(proj, min_val=0.0)
     if not runs:
         return []
+    # If faint baseline noise merged everything into 1 full-length run, retry with a gentle noise floor
+    if len(runs) == 1 and (runs[0][1] - runs[0][0]) > len(proj) * 0.85:
+        p10 = float(np.percentile(proj, 10))
+        if p10 > 0:
+            alt_runs = _find_1d_runs(proj, min_val=p10)
+            if alt_runs:
+                runs = alt_runs
+
     if expected_count == 1:
         return [(runs[0][0], runs[-1][1])]
 
     cell = max(12.0, float(cell_size))
 
+    # When exact character count is known, solve globally via DP (no greedy bisection!)
+    if expected_count is not None and expected_count > 1:
+        return _segment_1d_dp(proj, runs[0][0], runs[-1][1], count=expected_count, cell_size=cell)
+
+    # Auto mode (expected_count is None):
     # Step 1: Merge radical fragments that fit cleanly inside a single square character envelope
     merged: List[Tuple[int, int]] = [runs[0]]
     for a, b in runs[1:]:
         pa, pb = merged[-1]
         gap = a - pb
         combined_span = b - pa
-        if combined_span <= cell * 1.18 and gap <= cell * 0.45:
+        if combined_span <= cell * 1.15 and gap <= cell * 0.42:
             merged[-1] = (pa, b)
-        elif gap <= max(2.0, cell * 0.06) and combined_span <= cell * 1.32:
+        elif gap <= max(2.0, cell * 0.06) and combined_span <= cell * 1.28:
             merged[-1] = (pa, b)
         else:
             merged.append((a, b))
 
-    # Step 2: Split oversized runs (touching/very close adjacent characters) near multiples of cell
+    # Step 2: Split oversized runs (touching/very close adjacent characters) using DP
     refined: List[Tuple[int, int]] = []
     for a, b in merged:
         span = b - a
-        if expected_count is None and span > cell * 1.58:
+        if span > cell * 1.55:
             k = max(2, int(round(span / cell)))
-            cur = a
-            for step_i in range(1, k):
-                target = a + int(round(span * step_i / k))
-                win = max(4, int(round(cell * 0.28)))
-                lo = max(cur + max(6, int(cell * 0.4)), target - win)
-                hi = min(b - max(6, int(cell * 0.4)), target + win)
-                if lo < hi:
-                    split = lo + int(np.argmin(proj[lo:hi]))
-                    refined.append((cur, split))
-                    cur = split
-            if cur < b:
-                refined.append((cur, b))
+            refined.extend(_segment_1d_dp(proj, a, b, count=k, cell_size=cell))
         else:
             refined.append((a, b))
-
-    # Step 3: If caller gave an exact expected_count, reconcile gently
-    if expected_count is not None and expected_count > 1:
-        intervals = list(refined)
-        while len(intervals) > expected_count:
-            # Prefer merging the pair with smallest gap (weighted slightly against creating huge boxes)
-            best_idx = 0
-            best_cost = float("inf")
-            for i in range(len(intervals) - 1):
-                gap = intervals[i + 1][0] - intervals[i][1]
-                combined = intervals[i + 1][1] - intervals[i][0]
-                cost = gap + max(0.0, combined - cell * 1.25) * 0.65
-                if cost < best_cost:
-                    best_cost = cost
-                    best_idx = i
-            intervals[best_idx : best_idx + 2] = [(intervals[best_idx][0], intervals[best_idx + 1][1])]
-        while len(intervals) < expected_count:
-            widths = [b - a for a, b in intervals]
-            idx = int(np.argmax(widths))
-            a, b = intervals[idx]
-            if b - a < 10:
-                break
-            lo = a + int((b - a) * 0.25)
-            hi = a + int((b - a) * 0.75)
-            split = lo + int(np.argmin(proj[lo:hi]))
-            intervals[idx : idx + 1] = [(a, split), (split, b)]
-        return intervals
 
     return refined
 
@@ -335,17 +452,84 @@ def _group_strips(
     return strips or runs
 
 
+def _strip_edge_rulers_in_roi(ink_roi: np.ndarray, vertical_strip: bool) -> np.ndarray:
+    """Suppress thin border/divider lines (界栏线) along the outer edges of a cropped column or row."""
+    rh, rw = ink_roi.shape[:2]
+    if rh < 24 or rw < 24:
+        return ink_roi
+    cleaned = ink_roi.copy()
+    if vertical_strip and rh > rw * 1.25:
+        col_cov = np.mean(cleaned > 0, axis=0)
+        edge_w = max(4, int(round(rw * 0.14)))
+        for c in range(edge_w):
+            if col_cov[c] >= 0.55:
+                cleaned[:, c] = 0
+        for c in range(rw - edge_w, rw):
+            if col_cov[c] >= 0.55:
+                cleaned[:, c] = 0
+    elif (not vertical_strip) and rw > rh * 1.25:
+        row_cov = np.mean(cleaned > 0, axis=1)
+        edge_h = max(4, int(round(rh * 0.14)))
+        for r in range(edge_h):
+            if row_cov[r] >= 0.55:
+                cleaned[r, :] = 0
+        for r in range(rh - edge_h, rh):
+            if row_cov[r] >= 0.55:
+                cleaned[r, :] = 0
+    return cleaned
+
+
+def _robust_strip_cell_size(slice_mask: np.ndarray, axis_width: int) -> float:
+    """Estimate natural character cell width/height inside a column/row without being inflated by loose margins."""
+    row_has = np.any(slice_mask > 0, axis=1)
+    ys = np.where(row_has)[0]
+    if len(ys) < 6:
+        return float(max(12, axis_width))
+    # Measure occupied span per active row (for vertical col) -> 85th percentile approximates true char width
+    spans = []
+    for y in ys[:: max(1, len(ys) // 80)]:
+        xs = np.where(slice_mask[y] > 0)[0]
+        if len(xs) > 0:
+            spans.append(int(xs[-1] - xs[0] + 1))
+    if not spans:
+        return float(max(12, axis_width))
+    est = float(np.percentile(spans, 85))
+    return float(max(12.0, min(float(axis_width), max(est, axis_width * 0.62))))
+
+
 def _extract_boxes_vertical(
     ink_roi: np.ndarray,
     offset_x: int,
     offset_y: int,
     rtl: bool = True,
     expected_count: Optional[int] = None,
+    remove_rulers: bool = True,
 ) -> Tuple[List[Dict[str, Any]], List[Box]]:
     """Segment ink_roi into vertical columns (column-first) and characters top-to-bottom."""
-    rh, rw = ink_roi.shape[:2]
-    proj_x = np.sum(ink_roi > 0, axis=0)
+    work = _strip_edge_rulers_in_roi(ink_roi, vertical_strip=True) if remove_rulers else ink_roi
+    rh, rw = work.shape[:2]
+    proj_x = np.sum(work > 0, axis=0)
     col_strips = _group_strips(proj_x, rw)
+
+    # Single-column guard: if ROI is clearly a single tall column (e.g. user boxed 1 column of N chars),
+    # never split left/right radicals or border specks into multiple columns!
+    if len(col_strips) > 1:
+        active_x = np.where(proj_x > 0)[0]
+        if len(active_x) > 0:
+            ax0, ax1 = int(active_x[0]), int(active_x[-1]) + 1
+            active_w = ax1 - ax0
+            force_single = False
+            if expected_count is not None and expected_count >= 2 and rh > active_w * 1.35:
+                est_char_h = rh / float(expected_count)
+                if active_w <= est_char_h * 1.75:
+                    force_single = True
+            elif rh > active_w * 2.2 and active_w <= rh * 0.42:
+                # Tall narrow strip with tiny sub-strips (likely left-right radicals)
+                max_sub_w = max(b - a for a, b in col_strips)
+                if max_sub_w < active_w * 0.65:
+                    force_single = True
+            if force_single:
+                col_strips = [(ax0, ax1)]
 
     # Order columns: right-to-left (classic Chinese vertical) or left-to-right
     if rtl:
@@ -358,10 +542,11 @@ def _extract_boxes_vertical(
     single_col_expected = expected_count if len(col_strips) == 1 else None
 
     for col_idx, (cx0, cx1) in enumerate(col_strips, start=1):
-        col_slice = ink_roi[:, cx0:cx1]
+        col_slice = work[:, cx0:cx1]
         col_w = max(8, cx1 - cx0)
+        cell_est = _robust_strip_cell_size(col_slice, col_w)
         proj_y = np.sum(col_slice > 0, axis=1)
-        char_ys = _segment_1d_with_square_envelope(proj_y, cell_size=col_w, expected_count=single_col_expected)
+        char_ys = _segment_1d_with_square_envelope(proj_y, cell_size=cell_est, expected_count=single_col_expected)
 
         col_boxes: List[Box] = []
         for sy0, sy1 in char_ys:
@@ -396,11 +581,24 @@ def _extract_boxes_horizontal(
     offset_x: int,
     offset_y: int,
     expected_count: Optional[int] = None,
+    remove_rulers: bool = True,
 ) -> Tuple[List[Dict[str, Any]], List[Box]]:
     """Segment ink_roi into horizontal rows (top-to-bottom) and characters left-to-right."""
-    rh, rw = ink_roi.shape[:2]
-    proj_y = np.sum(ink_roi > 0, axis=1)
+    work = _strip_edge_rulers_in_roi(ink_roi, vertical_strip=False) if remove_rulers else ink_roi
+    rh, rw = work.shape[:2]
+    proj_y = np.sum(work > 0, axis=1)
     row_strips = _group_strips(proj_y, rh)
+
+    if len(row_strips) > 1:
+        active_y = np.where(proj_y > 0)[0]
+        if len(active_y) > 0:
+            ay0, ay1 = int(active_y[0]), int(active_y[-1]) + 1
+            active_h = ay1 - ay0
+            if expected_count is not None and expected_count >= 2 and rw > active_h * 1.35:
+                est_char_w = rw / float(expected_count)
+                if active_h <= est_char_w * 1.75:
+                    row_strips = [(ay0, ay1)]
+
     row_strips = sorted(row_strips, key=lambda s: s[0])
 
     rows: List[Dict[str, Any]] = []
@@ -408,10 +606,11 @@ def _extract_boxes_horizontal(
     single_row_expected = expected_count if len(row_strips) == 1 else None
 
     for row_idx, (ry0, ry1) in enumerate(row_strips, start=1):
-        row_slice = ink_roi[ry0:ry1, :]
+        row_slice = work[ry0:ry1, :]
         row_h = max(8, ry1 - ry0)
+        cell_est = _robust_strip_cell_size(row_slice.T, row_h)
         proj_x = np.sum(row_slice > 0, axis=0)
-        char_xs = _segment_1d_with_square_envelope(proj_x, cell_size=row_h, expected_count=single_row_expected)
+        char_xs = _segment_1d_with_square_envelope(proj_x, cell_size=cell_est, expected_count=single_row_expected)
 
         row_boxes: List[Box] = []
         for sx0, sx1 in char_xs:
@@ -497,27 +696,27 @@ def detect_layout_from_ink(
 
     layout_norm = (layout or "auto").strip().lower()
     if layout_norm in ("vertical_rtl", "vertical", "col_rtl"):
-        groups, flat_boxes = _extract_boxes_vertical(roi_ink, off_x, off_y, rtl=True, expected_count=expected_count)
+        groups, flat_boxes = _extract_boxes_vertical(roi_ink, off_x, off_y, rtl=True, expected_count=expected_count, remove_rulers=remove_rulers)
         detected = "vertical_rtl"
     elif layout_norm in ("vertical_ltr", "col_ltr"):
-        groups, flat_boxes = _extract_boxes_vertical(roi_ink, off_x, off_y, rtl=False, expected_count=expected_count)
+        groups, flat_boxes = _extract_boxes_vertical(roi_ink, off_x, off_y, rtl=False, expected_count=expected_count, remove_rulers=remove_rulers)
         detected = "vertical_ltr"
     elif layout_norm in ("horizontal_ltr", "horizontal", "row_ltr"):
-        groups, flat_boxes = _extract_boxes_horizontal(roi_ink, off_x, off_y, expected_count=expected_count)
+        groups, flat_boxes = _extract_boxes_horizontal(roi_ink, off_x, off_y, expected_count=expected_count, remove_rulers=remove_rulers)
         detected = "horizontal_ltr"
     else:
         # Auto mode with column-first priority:
         # 1. Single tall strip -> vertical_rtl; single wide strip -> horizontal_ltr
         # 2. Multi-line/multi-column -> compare squareness score with slight column-first preference
         if rh > rw * 1.4:
-            groups, flat_boxes = _extract_boxes_vertical(roi_ink, off_x, off_y, rtl=True, expected_count=expected_count)
+            groups, flat_boxes = _extract_boxes_vertical(roi_ink, off_x, off_y, rtl=True, expected_count=expected_count, remove_rulers=remove_rulers)
             detected = "vertical_rtl"
         elif rw > rh * 1.4:
-            groups, flat_boxes = _extract_boxes_horizontal(roi_ink, off_x, off_y, expected_count=expected_count)
+            groups, flat_boxes = _extract_boxes_horizontal(roi_ink, off_x, off_y, expected_count=expected_count, remove_rulers=remove_rulers)
             detected = "horizontal_ltr"
         else:
-            v_groups, v_boxes = _extract_boxes_vertical(roi_ink, off_x, off_y, rtl=True, expected_count=expected_count)
-            h_groups, h_boxes = _extract_boxes_horizontal(roi_ink, off_x, off_y, expected_count=expected_count)
+            v_groups, v_boxes = _extract_boxes_vertical(roi_ink, off_x, off_y, rtl=True, expected_count=expected_count, remove_rulers=remove_rulers)
+            h_groups, h_boxes = _extract_boxes_horizontal(roi_ink, off_x, off_y, expected_count=expected_count, remove_rulers=remove_rulers)
             v_score = _score_boxes_squareness(v_boxes)
             h_score = _score_boxes_squareness(h_boxes)
             # Prefer column-first (vertical_rtl) unless horizontal is clearly more regular
