@@ -21,6 +21,14 @@ import cv2
 import numpy as np
 
 from hanfont.project import GlyphRecord
+from hanfont.layout import (
+    check_box_completeness,
+    detect_layout_from_ink,
+    expand_box_to_complete_ink,
+    render_detection_overlay,
+    render_verification_sheet,
+    suppress_page_rulers,
+)
 from hanfont.styles import FontStyle
 
 
@@ -69,7 +77,9 @@ def _binarize_ink(gray: np.ndarray) -> Tuple[np.ndarray, float, bool]:
     h, w = thresh.shape
     border = np.concatenate([thresh[0, :], thresh[-1, :], thresh[:, 0], thresh[:, -1]])
     dark_on_light = True
-    if np.mean(border) > 127.0:
+    # Only treat as light-on-dark if BOTH outer border AND majority of the whole image are dark
+    # (prevents dark scanner margins / woodblock borders on scanned PDFs from inverting the page)
+    if np.mean(border) > 127.0 and float(np.mean(thresh > 0)) > 0.55:
         thresh = 255 - thresh
         dark_on_light = False
 
@@ -210,25 +220,56 @@ def _normalize_continuous_field(
     """Create a smooth, high-res float32 ink field in [0.0, 1.0] (ink=1, bg=0) preserving anti-aliasing."""
     x, y, w, h = box
     gh, gw = gray.shape
-    # Expand crop by 2px margin so edge anti-aliasing is preserved
-    mx0 = max(0, x - 2)
-    my0 = max(0, y - 2)
-    mx1 = min(gw, x + w + 2)
-    my1 = min(gh, y + h + 2)
-    crop_g = gray[my0:my1, mx0:mx1].astype(np.float32)
+    # Respect the exact crop box so neighboring rulers/characters never bleed in
+    mx0 = max(0, int(round(x)))
+    my0 = max(0, int(round(y)))
+    mx1 = min(gw, max(mx0 + 1, int(round(x + w))))
+    my1 = min(gh, max(my0 + 1, int(round(y + h))))
+    crop_u8 = gray[my0:my1, mx0:mx1]
+    crop_g = crop_u8.astype(np.float32)
 
-    # Convert to continuous ink probability centered at otsu_val (0.5 = boundary)
-    if dark_on_light:
-        bg_level = float(np.percentile(crop_g, 92))
-        ink_level = float(np.percentile(crop_g, 8))
-        span = max(20.0, bg_level - ink_level)
-        # Map otsu_val -> 0.5 smoothly without hard binary clipping
-        field = np.clip((otsu_val - crop_g) / (span * 0.5) * 0.5 + 0.5, 0.0, 1.0)
+    # Compute local Otsu & local polarity directly on this crop box so yellowed/shaded
+    # ancient-book paper or dark PDF scan margins NEVER create a solid black background box
+    if crop_u8.shape[0] >= 3 and crop_u8.shape[1] >= 3:
+        crop_blur = cv2.GaussianBlur(crop_u8, (3, 3), 0)
     else:
-        bg_level = float(np.percentile(crop_g, 8))
-        ink_level = float(np.percentile(crop_g, 92))
-        span = max(20.0, ink_level - bg_level)
-        field = np.clip((crop_g - otsu_val) / (span * 0.5) * 0.5 + 0.5, 0.0, 1.0)
+        crop_blur = crop_u8
+    local_otsu, _ = cv2.threshold(crop_blur, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    local_otsu = float(local_otsu)
+
+    p_low = float(np.percentile(crop_g, 8))
+    p_high = float(np.percentile(crop_g, 92))
+    span = max(20.0, p_high - p_low)
+
+    # Estimate local border brightness (1-2px perimeter of the crop)
+    ch_c, cw_c = crop_g.shape[:2]
+    b_top = crop_g[: min(2, ch_c), :].ravel()
+    b_bot = crop_g[max(0, ch_c - 2) :, :].ravel()
+    b_left = crop_g[:, : min(2, cw_c)].ravel()
+    b_right = crop_g[:, max(0, cw_c - 2) :].ravel()
+    border_med = float(np.median(np.concatenate([b_top, b_bot, b_left, b_right])))
+    dark_frac = float(np.mean(crop_g < local_otsu))
+
+    # Dark ink on light/yellowed paper is standard; only invert for genuine light-on-dark (e.g. rubbings/dark UI)
+    local_dark_on_light = True
+    if border_med < local_otsu and dark_frac > 0.58:
+        local_dark_on_light = False
+
+    if local_dark_on_light:
+        bg_level = float(np.percentile(crop_g, 90))
+        ink_level = p_low
+        eff_thresh = float(np.clip(local_otsu, ink_level + 0.16 * span, bg_level - max(14.0, 0.20 * span)))
+        field = np.clip((eff_thresh - crop_g) / (span * 0.5) * 0.5 + 0.5, 0.0, 1.0)
+    else:
+        bg_level = float(np.percentile(crop_g, 10))
+        ink_level = p_high
+        eff_thresh = float(np.clip(local_otsu, bg_level + max(14.0, 0.20 * span), ink_level - 0.16 * span))
+        field = np.clip((crop_g - eff_thresh) / (span * 0.5) * 0.5 + 0.5, 0.0, 1.0)
+
+    # Final polarity sanity check: if both perimeter and whole crop are >72% ink, background is inverted
+    f_border = np.concatenate([field[0, :], field[-1, :], field[:, 0], field[:, -1]])
+    if float(np.mean(f_border >= 0.5)) > 0.72 and float(np.mean(field >= 0.5)) > 0.72:
+        field = 1.0 - field
 
     cw, ch = mx1 - mx0, my1 - my0
     inner = int(size * (1.0 - 2.0 * pad_ratio))
@@ -906,19 +947,115 @@ def _estimate_h_arch(h_mask: np.ndarray) -> float:
     return round(float(np.median(arches)), 2) if arches else 0.0
 
 
+def _read_raw_image_bytes(image_path: Path | str | None = None, image_bytes: bytes | None = None) -> bytes:
+    if image_bytes is not None:
+        return image_bytes
+    if image_path is not None:
+        return Path(image_path).read_bytes()
+    raise ValueError("Provide either image_path or image_bytes")
+
+
+def detect_image_layout(
+    image_path: Path | str | None = None,
+    image_bytes: bytes | None = None,
+    layout: str = "auto",
+    crop: Optional[List[int]] = None,
+    remove_rulers: bool = True,
+    expected_count: Optional[int] = None,
+    overlay_out: Path | str | None = None,
+) -> Dict[str, Any]:
+    """Detect columns/rows and character bounding boxes with completeness diagnostics."""
+    raw = _read_raw_image_bytes(image_path=image_path, image_bytes=image_bytes)
+    gray = _load_image_gray(image_bytes=raw)
+    ink, _otsu_val, _dark = _binarize_ink(gray)
+    info = detect_layout_from_ink(
+        ink,
+        layout=layout,
+        crop=crop,
+        remove_rulers=remove_rulers,
+        expected_count=expected_count,
+    )
+    if overlay_out is not None:
+        render_detection_overlay(
+            raw,
+            boxes=info["boxes"],
+            columns=info["columns"],
+            out_path=overlay_out,
+        )
+        info["overlay_path"] = str(Path(overlay_out).resolve())
+    return info
+
+
+def snap_crop_box(
+    box: List[int] | Tuple[int, int, int, int],
+    image_path: Path | str | None = None,
+    image_bytes: bytes | None = None,
+    auto_expand: bool = True,
+    remove_rulers: bool = True,
+) -> Dict[str, Any]:
+    """Snap a user-drawn rough bounding box to complete ink strokes and check completeness."""
+    gray = _load_image_gray(image_path=image_path, image_bytes=image_bytes)
+    ink, _otsu_val, _dark = _binarize_ink(gray)
+    work_ink = suppress_page_rulers(ink) if remove_rulers else ink
+    snapped = expand_box_to_complete_ink(work_ink, box) if auto_expand else tuple(int(round(v)) for v in box)
+    diag = check_box_completeness(work_ink, snapped)
+    return {
+        "box": list(snapped),
+        "diagnostics": diag,
+    }
+
+
 def extract_style_template_from_image(
     image_path: Path | str | None = None,
     image_bytes: bytes | None = None,
     expected_chars: Optional[int] = None,
+    crop: Optional[List[int]] = None,
+    boxes: Optional[List[List[int]]] = None,
+    layout: str = "auto",
+    remove_rulers: bool = True,
+    auto_expand: bool = True,
 ) -> Dict[str, Any]:
-    """Vectorize character regions from an image and extract BOTH a v1.0 orthogonal
-    FontStyle master AND a per-stroke-type `style_template` (width profiles + DNA)."""
+    """Vectorize character regions from an image (or selected boxes/crop) and extract BOTH a v1.x
+    orthogonal FontStyle master AND a per-stroke-type `style_template` (width profiles + DNA)."""
     gray = _load_image_gray(image_path=image_path, image_bytes=image_bytes)
     img_h, img_w = gray.shape[:2]
     ink, otsu_val, dark_on_light = _binarize_ink(gray)
-    boxes = segment_character_boxes(ink, expected_count=expected_chars)
+    work_ink = suppress_page_rulers(ink) if remove_rulers else ink
 
-    boxes_sorted = sorted(boxes, key=lambda b: b[2] * b[3], reverse=True)[:12]
+    resolved_boxes: List[Tuple[int, int, int, int]] = []
+    if boxes:
+        for b in boxes:
+            bx = expand_box_to_complete_ink(work_ink, b) if auto_expand else tuple(int(round(v)) for v in b)
+            bw, bh = bx[2], bx[3]
+            # If user boxed a multi-char column/row, auto-split into individual chars for accurate measurement
+            if bw > bh * 1.65 or bh > bw * 1.65:
+                sub_info = detect_layout_from_ink(work_ink, layout=layout, crop=bx, remove_rulers=False)
+                resolved_boxes.extend([tuple(int(v) for v in sb) for sb in sub_info["boxes"]])
+            else:
+                resolved_boxes.append(bx)
+    elif crop is not None:
+        info = detect_layout_from_ink(
+            work_ink,
+            layout=layout,
+            crop=crop,
+            remove_rulers=False,
+            expected_count=expected_chars,
+        )
+        resolved_boxes = [tuple(int(v) for v in sb) for sb in info["boxes"]]
+    else:
+        info = detect_layout_from_ink(
+            work_ink,
+            layout=layout,
+            crop=None,
+            remove_rulers=False,
+            expected_count=expected_chars,
+        )
+        resolved_boxes = [tuple(int(v) for v in sb) for sb in info["boxes"]]
+
+    if not resolved_boxes:
+        resolved_boxes = segment_character_boxes(work_ink, expected_count=expected_chars)
+
+    boxes_sorted = sorted(resolved_boxes, key=lambda b: b[2] * b[3], reverse=True)[:12]
     size = 384
     upm_scale = 1000.0 / (size * 0.84)
 
@@ -1128,7 +1265,7 @@ def extract_style_template_from_image(
     )
 
     style_template: Dict[str, Any] = {
-        "version": "1.0",
+        "version": "1.1",
         "source": "vectorized_image_analysis",
         "detected_preset": preset,
         "width_profiles": width_profiles,
@@ -1143,9 +1280,9 @@ def extract_style_template_from_image(
 
     return {
         "detected_preset": preset,
-        "segmented_char_count": len(boxes),
+        "segmented_char_count": len(resolved_boxes),
         "image_size": [int(img_w), int(img_h)],
-        "boxes": [[int(x), int(y), int(w), int(h)] for x, y, w, h in boxes],
+        "boxes": [[int(x), int(y), int(w), int(h)] for x, y, w, h in resolved_boxes],
         "measurements": {
             "h_weight_upm": round(h_w, 1),
             "v_weight_upm": round(v_w, 1),
@@ -1170,13 +1307,289 @@ def extract_master_from_image(
     image_path: Path | str | None = None,
     image_bytes: bytes | None = None,
     expected_chars: Optional[int] = None,
+    crop: Optional[List[int]] = None,
+    boxes: Optional[List[List[int]]] = None,
+    layout: str = "auto",
+    remove_rulers: bool = True,
+    auto_expand: bool = True,
 ) -> Dict[str, Any]:
-    """Analyze a Chinese text image and extract a complete parametric FontStyle master + style template."""
+    """Analyze a Chinese text image (or selected boxes/crop) and extract a complete parametric FontStyle master."""
     return extract_style_template_from_image(
         image_path=image_path,
         image_bytes=image_bytes,
         expected_chars=expected_chars,
+        crop=crop,
+        boxes=boxes,
+        layout=layout,
+        remove_rulers=remove_rulers,
+        auto_expand=auto_expand,
     )
+
+
+def _trace_single_box(
+    ch: str,
+    box: Tuple[int, int, int, int],
+    gray: np.ndarray,
+    otsu_val: float,
+    dark_on_light: bool,
+    simplify: float,
+    smooth: float,
+    corner_angle_deg: float,
+) -> GlyphRecord:
+    field_size = 768
+    scale_to_upm = 1000.0 / field_size
+    max_err = max(0.6, float(simplify))
+
+    field = _normalize_continuous_field(
+        gray, box, otsu_val=otsu_val, dark_on_light=dark_on_light, size=field_size, pad_ratio=0.07
+    )
+    sub_loops = _extract_subpixel_contours(field, level=0.5)
+    svg_paths: List[str] = []
+
+    # Defensive filter: drop any spurious full-frame background rectangle contour
+    if len(sub_loops) > 1:
+        inner_span = field_size * (1.0 - 2.0 * 0.07)
+        filtered_loops = []
+        for pts_px, is_hole in sub_loops:
+            if not is_hole:
+                bw_c = float(pts_px[:, 0].max() - pts_px[:, 0].min())
+                bh_c = float(pts_px[:, 1].max() - pts_px[:, 1].min())
+                xp_c, yp_c = pts_px[:, 0], pts_px[:, 1]
+                poly_area = abs(0.5 * float(np.sum(xp_c * np.roll(yp_c, -1) - np.roll(xp_c, -1) * yp_c)))
+                box_area = max(1.0, bw_c * bh_c)
+                if bw_c >= inner_span * 0.94 and bh_c >= inner_span * 0.94 and (poly_area / box_area) >= 0.86:
+                    continue
+            filtered_loops.append((pts_px, is_hole))
+        if filtered_loops:
+            sub_loops = filtered_loops
+
+    for pts_px, is_hole in sub_loops:
+        pts_upm = pts_px * scale_to_upm
+        x_p, y_p = pts_upm[:, 0], pts_upm[:, 1]
+        signed = 0.5 * float(np.sum(x_p * np.roll(y_p, -1) - np.roll(x_p, -1) * y_p))
+        if (not is_hole and signed < 0) or (is_hole and signed > 0):
+            pts_upm = pts_upm[::-1]
+        d = _contour_to_fitted_svg_path(pts_upm, max_error=max_err, corner_angle_deg=corner_angle_deg, smooth=smooth)
+        if d:
+            svg_paths.append(d)
+
+    if not svg_paths:
+        raise ValueError(f"Failed to trace vector contours for character '{ch}'")
+
+    return GlyphRecord(
+        char=ch,
+        codepoint=ord(ch),
+        advance_width=1000,
+        mode="svg",
+        svg_paths=svg_paths,
+        svg_viewbox=[0.0, 0.0, 1000.0, 1000.0],
+        tags=["traced-subpixel-cubic"],
+    )
+
+
+def trace_glyphs_from_image_detailed(
+    chars: Optional[str] = None,
+    image_path: Path | str | None = None,
+    image_bytes: bytes | None = None,
+    simplify: float = 1.6,
+    smooth: float = 0.22,
+    corner_angle_deg: float = 40.0,
+    layout: str = "auto",
+    crop: Optional[List[int]] = None,
+    boxes: Optional[List[List[int]]] = None,
+    items: Optional[List[Dict[str, Any]]] = None,
+    columns: Optional[List[int]] = None,
+    remove_rulers: bool = True,
+    auto_expand: bool = True,
+    verify_out: Path | str | None = None,
+) -> Dict[str, Any]:
+    """Column-first, completeness-verified multi-character vectorization from image/PDF/webpage crop(s).
+
+    Supports four deterministic selection workflows:
+    1. `items`: explicit list of `{"box": [x,y,w,h], "chars": "永"}` or `{"box": [...], "chars": "永明汉字"}`.
+    2. `boxes` + `chars`: list of user/agent bounding boxes mapped synchronously to `chars`.
+    3. `columns` + `chars`: 1-based column indices (column-first priority) mapped synchronously to `chars`.
+    4. `crop` (optional) + `chars`: auto column/row segmentation inside `crop` (or full image).
+    """
+    raw = _read_raw_image_bytes(image_path=image_path, image_bytes=image_bytes)
+    gray = _load_image_gray(image_bytes=raw)
+    ink, otsu_val, dark_on_light = _binarize_ink(gray)
+    work_ink = suppress_page_rulers(ink) if remove_rulers else ink
+
+    pairs: List[Tuple[str, Tuple[int, int, int, int]]] = []
+    layout_detected = layout
+
+    if items:
+        for it in items:
+            it_chars = [c for c in str(it.get("chars", "")) if not c.isspace()]
+            it_box = it.get("box")
+            if not it_chars or not it_box or len(it_box) != 4:
+                continue
+            if len(it_chars) == 1:
+                snapped = expand_box_to_complete_ink(work_ink, it_box) if auto_expand else tuple(int(round(v)) for v in it_box)
+                pairs.append((it_chars[0], snapped))
+            else:
+                sub_info = detect_layout_from_ink(
+                    work_ink,
+                    layout=layout,
+                    crop=it_box,
+                    remove_rulers=False,
+                    expected_count=len(it_chars),
+                )
+                layout_detected = sub_info["layout_detected"]
+                sub_boxes = [tuple(int(v) for v in sb) for sb in sub_info["boxes"]]
+                if len(sub_boxes) != len(it_chars):
+                    raise ValueError(
+                        f"Box {it_box} segmented into {len(sub_boxes)} char(s), expected {len(it_chars)} for '{''.join(it_chars)}'."
+                    )
+                for ch, sb in zip(it_chars, sub_boxes):
+                    final_b = expand_box_to_complete_ink(work_ink, sb) if auto_expand else sb
+                    pairs.append((ch, final_b))
+    else:
+        clean_chars = [c for c in (chars or "") if not c.isspace()]
+        if not clean_chars:
+            raise ValueError("Provide at least one non-space character in `chars` or `items`")
+
+        if boxes:
+            if len(boxes) == len(clean_chars):
+                for ch, b in zip(clean_chars, boxes):
+                    final_b = expand_box_to_complete_ink(work_ink, b) if auto_expand else tuple(int(round(v)) for v in b)
+                    pairs.append((ch, final_b))
+            elif len(boxes) == 1 and len(clean_chars) > 1:
+                info = detect_layout_from_ink(
+                    work_ink,
+                    layout=layout,
+                    crop=boxes[0],
+                    remove_rulers=False,
+                    expected_count=len(clean_chars),
+                )
+                layout_detected = info["layout_detected"]
+                seg_boxes = [tuple(int(v) for v in sb) for sb in info["boxes"]]
+                if len(seg_boxes) != len(clean_chars):
+                    raise ValueError(
+                        f"Segmented {len(seg_boxes)} character region(s), expected {len(clean_chars)} for '{''.join(clean_chars)}'."
+                    )
+                for ch, sb in zip(clean_chars, seg_boxes):
+                    final_b = expand_box_to_complete_ink(work_ink, sb) if auto_expand else sb
+                    pairs.append((ch, final_b))
+            else:
+                # Multiple boxes that may themselves contain multiple characters (e.g. multiple columns)
+                collected: List[Tuple[int, int, int, int]] = []
+                for b in boxes:
+                    sub_info = detect_layout_from_ink(work_ink, layout=layout, crop=b, remove_rulers=False)
+                    layout_detected = sub_info["layout_detected"]
+                    collected.extend([tuple(int(v) for v in sb) for sb in sub_info["boxes"]])
+                if len(collected) != len(clean_chars):
+                    raise ValueError(
+                        f"Provided {len(boxes)} box(es) which segmented into {len(collected)} char(s), "
+                        f"expected {len(clean_chars)} for '{''.join(clean_chars)}'."
+                    )
+                for ch, sb in zip(clean_chars, collected):
+                    final_b = expand_box_to_complete_ink(work_ink, sb) if auto_expand else sb
+                    pairs.append((ch, final_b))
+        elif columns:
+            eff_layout = "vertical_rtl" if (layout or "auto").lower() == "auto" else layout
+            info = detect_layout_from_ink(work_ink, layout=eff_layout, crop=crop, remove_rulers=False)
+            layout_detected = info["layout_detected"]
+            col_map = {int(c["col_index"]): c for c in info["columns"]}
+            selected_boxes: List[Tuple[int, int, int, int]] = []
+            for ci in columns:
+                if int(ci) not in col_map:
+                    raise ValueError(f"Column {ci} not found (available columns: {sorted(col_map.keys())})")
+                cinfo = col_map[int(ci)]
+                if len(columns) == 1 and len(cinfo["boxes"]) != len(clean_chars):
+                    # Re-segment this single column with exact expected_count
+                    re_info = detect_layout_from_ink(
+                        work_ink,
+                        layout=eff_layout,
+                        crop=cinfo["bbox"],
+                        remove_rulers=False,
+                        expected_count=len(clean_chars),
+                    )
+                    selected_boxes.extend([tuple(int(v) for v in sb) for sb in re_info["boxes"]])
+                else:
+                    selected_boxes.extend([tuple(int(v) for v in sb) for sb in cinfo["boxes"]])
+            if len(selected_boxes) != len(clean_chars):
+                raise ValueError(
+                    f"Selected column(s) {columns} contain {len(selected_boxes)} detected char(s), "
+                    f"expected {len(clean_chars)} for '{''.join(clean_chars)}'. "
+                    f"Run `pdf detect --overlay-out` first to inspect exact column counts."
+                )
+            for ch, sb in zip(clean_chars, selected_boxes):
+                final_b = expand_box_to_complete_ink(work_ink, sb) if auto_expand else sb
+                pairs.append((ch, final_b))
+        else:
+            info = detect_layout_from_ink(
+                work_ink,
+                layout=layout,
+                crop=crop,
+                remove_rulers=False,
+                expected_count=len(clean_chars),
+            )
+            layout_detected = info["layout_detected"]
+            seg_boxes = [tuple(int(v) for v in sb) for sb in info["boxes"]]
+            if len(seg_boxes) != len(clean_chars):
+                raise ValueError(
+                    f"Segmented {len(seg_boxes)} character region(s), expected {len(clean_chars)} for '{''.join(clean_chars)}'."
+                )
+            for ch, sb in zip(clean_chars, seg_boxes):
+                final_b = expand_box_to_complete_ink(work_ink, sb) if auto_expand else sb
+                pairs.append((ch, final_b))
+
+    if not pairs:
+        raise ValueError("No valid (char, box) pairs resolved for vectorization")
+
+    records: List[GlyphRecord] = []
+    resolved_chars: List[str] = []
+    resolved_boxes: List[List[int]] = []
+    diagnostics: List[Dict[str, Any]] = []
+
+    for ch, box in pairs:
+        diag = check_box_completeness(work_ink, box)
+        diag["char"] = ch
+        rec = _trace_single_box(
+            ch=ch,
+            box=box,
+            gray=gray,
+            otsu_val=otsu_val,
+            dark_on_light=dark_on_light,
+            simplify=simplify,
+            smooth=smooth,
+            corner_angle_deg=corner_angle_deg,
+        )
+        records.append(rec)
+        resolved_chars.append(ch)
+        resolved_boxes.append([int(v) for v in box])
+        diagnostics.append(diag)
+
+    verify_path: Optional[str] = None
+    if verify_out is not None:
+        render_verification_sheet(
+            raw,
+            boxes=resolved_boxes,
+            chars=resolved_chars,
+            diagnostics=diagnostics,
+            out_path=verify_out,
+        )
+        verify_path = str(Path(verify_out).resolve())
+
+    warning_count = sum(1 for d in diagnostics if not d["ok"])
+    return {
+        "records": records,
+        "layout_detected": layout_detected,
+        "boxes": resolved_boxes,
+        "diagnostics": diagnostics,
+        "completeness": {
+            "all_ok": warning_count == 0,
+            "warning_count": warning_count,
+            "warnings": [
+                {"char": d["char"], "box": d["box"], "warnings": d["warnings"]}
+                for d in diagnostics
+                if not d["ok"]
+            ],
+        },
+        "verify_path": verify_path,
+    }
 
 
 def trace_glyphs_from_image(
@@ -1186,62 +1599,24 @@ def trace_glyphs_from_image(
     simplify: float = 1.6,
     smooth: float = 0.22,
     corner_angle_deg: float = 40.0,
+    layout: str = "auto",
+    crop: Optional[List[int]] = None,
+    boxes: Optional[List[List[int]]] = None,
+    remove_rulers: bool = True,
+    auto_expand: bool = True,
 ) -> List[GlyphRecord]:
-    """Segment Chinese character(s) from an image and vectorize via sub-pixel Marching Squares + Schneider Cubic Bézier fitting.
-
-    `simplify` controls maximum curve fitting error in UPM units (default 1.6; smaller = tighter, larger = smoother).
-    """
-    clean_chars = [c for c in chars if not c.isspace()]
-    if not clean_chars:
-        raise ValueError("Provide at least one non-space character in `chars`")
-
-    gray = _load_image_gray(image_path=image_path, image_bytes=image_bytes)
-    ink, otsu_val, dark_on_light = _binarize_ink(gray)
-    boxes = segment_character_boxes(ink, expected_count=len(clean_chars))
-
-    if len(boxes) != len(clean_chars):
-        raise ValueError(
-            f"Segmented {len(boxes)} character region(s), expected {len(clean_chars)} for '{''.join(clean_chars)}'."
-        )
-
-    records: List[GlyphRecord] = []
-    field_size = 768
-    scale_to_upm = 1000.0 / field_size
-    max_err = max(0.6, float(simplify))
-
-    for ch, box in zip(clean_chars, boxes):
-        field = _normalize_continuous_field(
-            gray, box, otsu_val=otsu_val, dark_on_light=dark_on_light, size=field_size, pad_ratio=0.07
-        )
-        sub_loops = _extract_subpixel_contours(field, level=0.5)
-        svg_paths: List[str] = []
-
-        for pts_px, is_hole in sub_loops:
-            pts_upm = pts_px * scale_to_upm
-            # Enforce exact winding in top-down SVG coords:
-            # Outer: signed > 0 (CW in Y-down -> CW in Y-up? Wait: flipping Y flips sign!
-            # So signed > 0 in Y-down => signed < 0 in Y-up => CW in Y-up = TrueType outer!)
-            # Hole: signed < 0 in Y-down => signed > 0 in Y-up => CCW in Y-up = TrueType hole!
-            x_p, y_p = pts_upm[:, 0], pts_upm[:, 1]
-            signed = 0.5 * float(np.sum(x_p * np.roll(y_p, -1) - np.roll(x_p, -1) * y_p))
-            if (not is_hole and signed < 0) or (is_hole and signed > 0):
-                pts_upm = pts_upm[::-1]
-            d = _contour_to_fitted_svg_path(pts_upm, max_error=max_err, corner_angle_deg=corner_angle_deg, smooth=smooth)
-            if d:
-                svg_paths.append(d)
-
-        if not svg_paths:
-            raise ValueError(f"Failed to trace vector contours for character '{ch}'")
-
-        records.append(
-            GlyphRecord(
-                char=ch,
-                codepoint=ord(ch),
-                advance_width=1000,
-                mode="svg",
-                svg_paths=svg_paths,
-                svg_viewbox=[0.0, 0.0, 1000.0, 1000.0],
-                tags=["traced-subpixel-cubic"],
-            )
-        )
-    return records
+    """Segment Chinese character(s) from an image and vectorize via sub-pixel Marching Squares + Schneider Cubic Bézier fitting."""
+    res = trace_glyphs_from_image_detailed(
+        chars=chars,
+        image_path=image_path,
+        image_bytes=image_bytes,
+        simplify=simplify,
+        smooth=smooth,
+        corner_angle_deg=corner_angle_deg,
+        layout=layout,
+        crop=crop,
+        boxes=boxes,
+        remove_rulers=remove_rulers,
+        auto_expand=auto_expand,
+    )
+    return res["records"]

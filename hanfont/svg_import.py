@@ -1,4 +1,4 @@
-"""SVG path parser and viewBox normalizer for importing custom Chinese glyphs."""
+"""SVG path parser, corner-preserving polygon ring simplifier, and viewBox normalizer."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import math
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import List, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 from hanfont.strokes import Contour, Point, transform_contours
 from hanfont.styles import FontStyle
@@ -85,7 +85,6 @@ def parse_svg_path_d(d: str) -> List[Contour]:
             if cmd == "q":
                 qx, qy = cx + qx, cy + qy
                 x, y = cx + x, cy + y
-            # Convert quadratic to cubic
             c1 = (cx + (2.0 / 3.0) * (qx - cx), cy + (2.0 / 3.0) * (qy - cy))
             c2 = (x + (2.0 / 3.0) * (qx - x), y + (2.0 / 3.0) * (qy - y))
             current.append(("C", [c1, c2, (x, y)]))
@@ -130,6 +129,26 @@ def load_svg_file(svg_path: Path | str) -> Tuple[List[str], List[float]]:
     return paths, viewbox
 
 
+def _point_line_dist(p: Point, a: Point, b: Point) -> float:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    seg_len = math.hypot(dx, dy)
+    if seg_len < 1e-6:
+        return math.hypot(p[0] - a[0], p[1] - a[1])
+    return abs(dy * p[0] - dx * p[1] + b[0] * a[1] - b[1] * a[0]) / seg_len
+
+
+def _turning_angle_deg(prev_pt: Point, cur_pt: Point, next_pt: Point) -> float:
+    """Return exterior turning angle in degrees (0 = straight line, 90 = right-angle corner)."""
+    v1x, v1y = cur_pt[0] - prev_pt[0], cur_pt[1] - prev_pt[1]
+    v2x, v2y = next_pt[0] - cur_pt[0], next_pt[1] - cur_pt[1]
+    l1 = math.hypot(v1x, v1y)
+    l2 = math.hypot(v2x, v2y)
+    if l1 < 1e-6 or l2 < 1e-6:
+        return 0.0
+    cos_a = max(-1.0, min(1.0, (v1x * v2x + v1y * v2y) / (l1 * l2)))
+    return math.degrees(math.acos(cos_a))
+
+
 def _rdp_simplify_open(pts: List[Point], eps: float) -> List[Point]:
     if len(pts) <= 2:
         return list(pts)
@@ -155,23 +174,133 @@ def _rdp_simplify_open(pts: List[Point], eps: float) -> List[Point]:
     return [pts[0], pts[-1]]
 
 
-def _simplify_closed_ring(pts: List[Point], eps: float = 3.2) -> List[Point]:
-    if len(pts) <= 6:
-        return pts
-    # Split closed ring at the two farthest vertices for seam-free RDP simplification
+def _simplify_closed_ring(pts: List[Point], eps: float = 8.5) -> List[Point]:
+    if len(pts) <= 4:
+        return list(pts)
     n = len(pts)
-    i0 = 0
+    # Anchor split at the sharpest corner first so corners never get lost at the seam
+    i0 = max(
+        range(n),
+        key=lambda i: _turning_angle_deg(pts[(i - 1) % n], pts[i], pts[(i + 1) % n]),
+    )
     i1 = max(range(n), key=lambda i: (pts[i][0] - pts[i0][0]) ** 2 + (pts[i][1] - pts[i0][1]) ** 2)
     if i1 == i0:
-        return pts
-    arc1 = _rdp_simplify_open(pts[i0 : i1 + 1], eps)
-    arc2 = _rdp_simplify_open(pts[i1:] + [pts[i0]], eps)
+        return list(pts)
+    if i0 < i1:
+        arc1 = _rdp_simplify_open(pts[i0 : i1 + 1], eps)
+        arc2 = _rdp_simplify_open(pts[i1:] + pts[: i0 + 1], eps)
+    else:
+        arc1 = _rdp_simplify_open(pts[i0:] + pts[: i1 + 1], eps)
+        arc2 = _rdp_simplify_open(pts[i1 : i0 + 1], eps)
     merged = arc1[:-1] + arc2[:-1]
-    return merged if len(merged) >= 3 else pts
+    return merged if len(merged) >= 3 else list(pts)
 
 
-def svg_paths_to_design_rings(svg_paths: Sequence[str], viewbox: Sequence[float]) -> List[List[Point]]:
-    """Extract clean, editable polygon rings from svg path strings in the 1000x1000
+def _prune_collinear_and_short_edges(
+    pts: List[Point],
+    tolerance: float = 8.5,
+    min_edge: float = 14.0,
+    angle_tol_deg: float = 12.0,
+) -> List[Point]:
+    """Iteratively remove near-collinear intermediate points and merge micro-edges while preserving sharp corners."""
+    cur = list(pts)
+    changed = True
+    while changed and len(cur) > 3:
+        changed = False
+        n = len(cur)
+        # Pass 1: Remove near-collinear points whose chord deviation is tiny
+        for i in range(n):
+            if len(cur) <= 3:
+                break
+            a = cur[(i - 1) % len(cur)]
+            p = cur[i]
+            b = cur[(i + 1) % len(cur)]
+            turn = _turning_angle_deg(a, p, b)
+            dist = _point_line_dist(p, a, b)
+            if turn <= angle_tol_deg and dist <= tolerance * 1.15:
+                cur.pop(i)
+                changed = True
+                break
+        if changed:
+            continue
+
+        # Pass 2: Collapse micro-edges (< min_edge) by dropping the less sharp endpoint
+        n = len(cur)
+        for i in range(n):
+            if len(cur) <= 3:
+                break
+            p1 = cur[i]
+            p2 = cur[(i + 1) % n]
+            edge_len = math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+            if edge_len < min_edge:
+                ang1 = _turning_angle_deg(cur[(i - 1) % n], p1, p2)
+                ang2 = _turning_angle_deg(p1, p2, cur[(i + 2) % n])
+                # Never collapse if BOTH endpoints are crisp corners (>=50 deg)
+                if ang1 >= 50.0 and ang2 >= 50.0 and edge_len >= min_edge * 0.45:
+                    continue
+                drop_idx = i if ang1 < ang2 else (i + 1) % n
+                cur.pop(drop_idx)
+                changed = True
+                break
+    return cur
+
+
+def _visvalingam_reduce(pts: List[Point], max_nodes: int) -> List[Point]:
+    """Reduce a closed ring to at most `max_nodes` vertices by dropping smallest-area triangles."""
+    cur = list(pts)
+    target = max(3, int(max_nodes))
+    while len(cur) > target:
+        n = len(cur)
+        best_i = 0
+        best_cost = float("inf")
+        for i in range(n):
+            a = cur[(i - 1) % n]
+            p = cur[i]
+            b = cur[(i + 1) % n]
+            area = 0.5 * abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]))
+            # Protect sharp corners slightly by weighting cost by turning angle
+            turn = _turning_angle_deg(a, p, b)
+            cost = area * (1.0 + (turn / 60.0) ** 2)
+            if cost < best_cost:
+                best_cost = cost
+                best_i = i
+        cur.pop(best_i)
+    return cur
+
+
+def simplify_polygon_ring(
+    pts: Sequence[Sequence[float]],
+    tolerance: float = 3.2,
+    min_edge: float = 0.0,
+    angle_tol_deg: float = 0.0,
+    max_nodes: Optional[int] = None,
+) -> List[Point]:
+    """Corner-preserving simplification for editable polygon rings in 1000x1000 design coordinates."""
+    ring: List[Point] = [(float(p[0]), float(p[1])) for p in pts]
+    if len(ring) <= 3:
+        return [(round(x, 1), round(y, 1)) for x, y in ring]
+    ring = _simplify_closed_ring(ring, eps=max(0.5, float(tolerance)))
+    if min_edge > 0.0 or angle_tol_deg > 0.0:
+        ring = _prune_collinear_and_short_edges(
+            ring,
+            tolerance=max(0.5, float(tolerance)),
+            min_edge=max(0.0, float(min_edge)),
+            angle_tol_deg=max(0.0, float(angle_tol_deg)),
+        )
+    if max_nodes is not None and len(ring) > max_nodes:
+        ring = _visvalingam_reduce(ring, max_nodes=max_nodes)
+    return [(round(x, 1), round(y, 1)) for x, y in ring]
+
+
+def svg_paths_to_design_rings(
+    svg_paths: Sequence[str],
+    viewbox: Sequence[float],
+    tolerance: float = 3.2,
+    min_edge: float = 0.0,
+    angle_tol_deg: float = 0.0,
+    max_nodes_per_ring: Optional[int] = None,
+) -> List[List[Point]]:
+    """Extract high-fidelity editable polygon rings from svg path strings in the 1000x1000
     design grid (before style transform). One ring per closed sub-path."""
     vx, vy, vw, vh = (float(viewbox[0]), float(viewbox[1]), float(viewbox[2]), float(viewbox[3]))
     scale = min(1000.0 / max(vw, 1e-3), 1000.0 / max(vh, 1e-3))
@@ -200,12 +329,18 @@ def svg_paths_to_design_rings(svg_paths: Sequence[str], viewbox: Sequence[float]
                             u * u * u * a[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * b[0],
                             u * u * u * a[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * b[1],
                         ))
-            # drop closing duplicate
             if len(pts) > 1 and math.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) < 2.0:
                 pts.pop()
             if len(pts) >= 3:
-                pts = _simplify_closed_ring(pts, eps=3.2)
-                rings.append([(round(x, 1), round(y, 1)) for x, y in pts])
+                simplified = simplify_polygon_ring(
+                    pts,
+                    tolerance=tolerance,
+                    min_edge=min_edge,
+                    angle_tol_deg=angle_tol_deg,
+                    max_nodes=max_nodes_per_ring,
+                )
+                if len(simplified) >= 3:
+                    rings.append(simplified)
     return rings
 
 
