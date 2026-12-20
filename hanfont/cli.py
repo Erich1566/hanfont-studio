@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from hanfont import __version__
 from hanfont.agent_skill import install_skill, skill_manifest, skill_text
-from hanfont.compiler import compile_project
+from hanfont.compiler import _validate_build_formats, compile_project
 from hanfont.derive import derive_font
 from hanfont.inspector import inspect_font
 from hanfont.library import get_starter_glyphs, list_starter_chars
@@ -713,6 +713,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         if cmd == "build":
             proj = FontProject.load(args.project_dir)
             fmts = [f.strip() for f in args.formats.split(",") if f.strip()]
+            _validate_build_formats(fmts)
             res = compile_project(proj, formats=fmts, out_dir=args.out, stem=args.stem)
             _emit({"ok": True, "command": "build", "data": res}, as_json)
             return 0

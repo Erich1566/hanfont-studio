@@ -20,9 +20,13 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
+from contextlib import contextmanager
+from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 from fontTools.ttLib import TTFont
 
@@ -44,7 +48,152 @@ from hanfont.styles import STYLE_PRESETS, FontStyle, get_preset
 from hanfont.vision import extract_style_template_from_image, trace_glyphs_from_image
 
 
+@contextmanager
+def _studio_server(root: Path):
+    handler = create_studio_handler(root)
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    except PermissionError:
+        # Restricted runners can forbid sockets. Keep the real HTTP request and
+        # response parsers, replacing only the transport with byte streams.
+        class MemoryConnection(HTTPConnection):
+            def connect(self):
+                request = io.BytesIO()
+
+                def read_response(mode):
+                    request.seek(0)
+                    response = io.BytesIO()
+                    peer = SimpleNamespace(makefile=lambda *args: request, sendall=response.write)
+                    handler(peer, ("127.0.0.1", 0), None)
+                    response.seek(0)
+                    return response
+
+                self.sock = SimpleNamespace(sendall=request.write, makefile=read_response, close=request.close)
+
+        class MemoryHandler(urllib.request.HTTPHandler):
+            def http_open(self, req):
+                return self.do_open(MemoryConnection, req)
+
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), MemoryHandler)
+        yield 80, opener.open
+        return
+
+    with server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield server.server_address[1], urllib.request.urlopen
+        finally:
+            server.shutdown()
+            thread.join()
+
+
 class TestHanFontV1(unittest.TestCase):
+    def test_starter_strokes_are_independent(self) -> None:
+        first, second = get_starter_glyphs("一一")
+        original = second.strokes[0]["p0"][0]
+        first.strokes[0]["p0"][0] += 10
+        self.assertEqual(second.strokes[0]["p0"][0], original)
+        self.assertEqual(get_starter_glyphs("一")[0].strokes[0]["p0"][0], original)
+
+    def test_truetype_bearings_after_compile_and_derive(self) -> None:
+        from fontTools.pens.ttGlyphPen import TTGlyphPen
+
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = FontProject.create(tmp)
+            proj.put_glyphs(get_starter_glyphs("永一"))
+            proj.put_glyph(GlyphRecord(" ", 32, advance_width=500))
+            outputs = compile_project(proj, formats=(".TTF", "woff2"))["outputs"]
+            base = outputs["ttf"]["path"]
+            # The composite precedes its component in glyph order.
+            composite = Path(tmp) / "composite.ttf"
+            with TTFont(base) as font:
+                cmap = font.getBestCmap()
+                parent, component = cmap[ord("一")], cmap[ord("永")]
+                pen = TTGlyphPen(font.getGlyphSet())
+                pen.addComponent(component, (1, 0, 0, 1, 100, 0))
+                font["glyf"][parent] = pen.glyph()
+                font["hmtx"][parent] = (1000, font["glyf"][component].xMin + 100)
+                font.save(composite)
+
+            derived = Path(tmp) / "scaled.ttf"
+            overrides = FontProject.create(Path(tmp) / "overrides")
+            overrides.put_glyphs(get_starter_glyphs("十"))
+            derive_font(composite, derived, scale_x=0.75, override_project=overrides)
+
+            for path in (base, outputs["woff2"]["path"], derived):
+                with self.subTest(path=path), TTFont(path) as font:
+                    cmap = font.getBestCmap()
+                    self.assertEqual(font["hmtx"][cmap[32]][1], 0)
+                    for ch in ("永一十" if path == derived else "永一"):
+                        name = cmap[ord(ch)]
+                        xmin = font["glyf"][name].xMin
+                        self.assertGreater(xmin, 0)
+                        self.assertEqual(font["hmtx"][name][1], xmin)
+
+    def test_invalid_build_formats_cli_and_web(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            FontProject.create(root)
+            proc = subprocess.run(
+                [sys.executable, "-m", "hanfont", "--json", "build", tmp, "--formats", "ttf,otff"],
+                capture_output=True, text=True, encoding="utf-8",
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("otff", json.loads(proc.stdout)["error"]["message"])
+            with _studio_server(root) as (port, urlopen):
+                for formats in ([], ["otff"], ["ttf", None], "ttf"):
+                    with self.subTest(formats=formats):
+                        req = urllib.request.Request(
+                            f"http://127.0.0.1:{port}/api/build",
+                            data=json.dumps({"formats": formats}).encode(),
+                            headers={"Content-Type": "application/json"},
+                        )
+                        with self.assertRaises(urllib.error.HTTPError) as error:
+                            urlopen(req)
+                        with error.exception as response:
+                            self.assertEqual(response.code, 400)
+                            self.assertIn("formats", json.load(response)["error"])
+            self.assertFalse(list((root / FontProject.BUILD_DIR).iterdir()))
+
+    def test_failed_glyph_preview_preserves_saved_glyph(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            proj = FontProject.create(root)
+            proj.put_glyphs(get_starter_glyphs("一"))
+            with _studio_server(root) as (port, urlopen):
+                base = f"http://127.0.0.1:{port}/api"
+                with urlopen(base + "/project") as response:
+                    before = json.load(response)["glyphs"]
+                req = urllib.request.Request(
+                    base + "/glyph",
+                    data=json.dumps({"char": "一", "strokes": [{"type": "invalid"}]}).encode(),
+                    headers={"Content-Type": "application/json"},
+                )
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    urlopen(req)
+                with error.exception as response:
+                    self.assertEqual(response.code, 400)
+                    self.assertIn("invalid", json.load(response)["error"])
+                self.assertEqual(FontProject.load(root).glyphs["一"], proj.glyphs["一"])
+                with urlopen(base + "/project") as response:
+                    self.assertEqual(json.load(response)["glyphs"], before)
+
+    def test_subpixel_contours_preserve_hole_and_interpolation(self) -> None:
+        import numpy as np
+        from hanfont.vision import _extract_subpixel_contours
+
+        field = np.zeros((48, 48), dtype=np.float32)
+        field[4:44, 4:44] = 1.0
+        field[10:38, 10:38] = 0.0
+        outer, hole = _extract_subpixel_contours(field, level=0.25)
+        self.assertFalse(outer[1])
+        self.assertTrue(hole[1])
+        for (points, _), size, low, high in ((outer, 160, 3.25, 43.75), (hole, 112, 9.75, 37.25)):
+            self.assertEqual(len(points), size)
+            np.testing.assert_array_equal(points.min(axis=0), [low, low])
+            np.testing.assert_array_equal(points.max(axis=0), [high, high])
+
     def test_version_and_presets(self) -> None:
         self.assertEqual(__version__, "1.2.0")
         self.assertEqual(len(STYLE_PRESETS), 6)
@@ -171,19 +320,14 @@ class TestHanFontV1(unittest.TestCase):
             root = Path(tmp) / "srv_proj"
             proj = FontProject.create(root, preset="songti")
             proj.put_glyphs(get_starter_glyphs("永明汉字"))
-            handler = create_studio_handler(root)
-            srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-            port = srv.server_address[1]
-            t = threading.Thread(target=srv.serve_forever, daemon=True)
-            t.start()
-            try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/project") as r:
+            with _studio_server(root) as (port, urlopen):
+                with urlopen(f"http://127.0.0.1:{port}/api/project") as r:
                     data = json.loads(r.read().decode("utf-8"))
                     self.assertTrue(data["ok"])
                     self.assertEqual(data["version"], "1.2.0")
                     self.assertEqual(len(data["glyphs"]), 4)
 
-                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/specimen-paths?text=%E6%B0%B8%E6%98%8E") as r:
+                with urlopen(f"http://127.0.0.1:{port}/api/specimen-paths?text=%E6%B0%B8%E6%98%8E") as r:
                     sp = json.loads(r.read().decode("utf-8"))
                     self.assertTrue(sp["ok"])
                     self.assertEqual(len(sp["items"]), 2)
@@ -196,7 +340,7 @@ class TestHanFontV1(unittest.TestCase):
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(req) as r:
+                with urlopen(req) as r:
                     sr = json.loads(r.read().decode("utf-8"))
                     self.assertTrue(sr["ok"])
                     self.assertGreaterEqual(sr["summary"]["updated_glyphs"], 2)
@@ -214,7 +358,7 @@ class TestHanFontV1(unittest.TestCase):
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(add_svg_req) as r:
+                with urlopen(add_svg_req) as r:
                     self.assertTrue(json.loads(r.read().decode("utf-8"))["ok"])
                 conv_req = urllib.request.Request(
                     f"http://127.0.0.1:{port}/api/glyph/convert-svg",
@@ -222,7 +366,7 @@ class TestHanFontV1(unittest.TestCase):
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(conv_req) as r:
+                with urlopen(conv_req) as r:
                     cr = json.loads(r.read().decode("utf-8"))
                     self.assertTrue(cr["ok"])
                     self.assertEqual(cr["glyph"]["mode"], "strokes")
@@ -239,13 +383,10 @@ class TestHanFontV1(unittest.TestCase):
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(prev_req) as r:
+                with urlopen(prev_req) as r:
                     pr = json.loads(r.read().decode("utf-8"))
                     self.assertTrue(pr["ok"])
                     self.assertTrue(pr["svg_path"].startswith("M "))
-            finally:
-                srv.shutdown()
-                srv.server_close()
 
 
 
@@ -339,12 +480,7 @@ class TestHanFontV1(unittest.TestCase):
             self.assertTrue(verify_png.exists() and verify_png.stat().st_size > 1000)
 
             # 6. Web Studio /api/vision/* endpoints
-            handler = create_studio_handler(dst_dir)
-            srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-            port = srv.server_address[1]
-            t = threading.Thread(target=srv.serve_forever, daemon=True)
-            t.start()
-            try:
+            with _studio_server(dst_dir) as (port, urlopen):
                 pdf_b64 = "data:application/pdf;base64," + base64.b64encode(pdf_path.read_bytes()).decode("ascii")
                 req_pdf = urllib.request.Request(
                     f"http://127.0.0.1:{port}/api/vision/load-pdf",
@@ -352,7 +488,7 @@ class TestHanFontV1(unittest.TestCase):
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(req_pdf) as r:
+                with urlopen(req_pdf) as r:
                     pr = json.loads(r.read().decode("utf-8"))
                     self.assertTrue(pr["ok"])
                     self.assertEqual(pr["page_count"], 1)
@@ -366,7 +502,7 @@ class TestHanFontV1(unittest.TestCase):
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(req_pdf2) as r:
+                with urlopen(req_pdf2) as r:
                     self.assertTrue(json.loads(r.read().decode("utf-8"))["ok"])
 
                 # Detect layout via API
@@ -376,7 +512,7 @@ class TestHanFontV1(unittest.TestCase):
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(req_det) as r:
+                with urlopen(req_det) as r:
                     dr = json.loads(r.read().decode("utf-8"))
                     self.assertTrue(dr["ok"])
                     self.assertEqual(len(dr["columns"]), 2)
@@ -393,7 +529,7 @@ class TestHanFontV1(unittest.TestCase):
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(req_tr) as r:
+                with urlopen(req_tr) as r:
                     tr = json.loads(r.read().decode("utf-8"))
                     self.assertTrue(tr["ok"])
                     self.assertEqual(len(tr["added"]), 4)
@@ -411,13 +547,10 @@ class TestHanFontV1(unittest.TestCase):
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(req_st) as r:
+                with urlopen(req_st) as r:
                     st_r = json.loads(r.read().decode("utf-8"))
                     self.assertTrue(st_r["ok"])
                     self.assertGreaterEqual(st_r["analysis"]["segmented_char_count"], 4)
-            finally:
-                srv.shutdown()
-                srv.server_close()
 
 
 
@@ -439,12 +572,7 @@ class TestHanFontV1(unittest.TestCase):
             self.assertLess(total_nodes, 300, f"Unexpected node count for traced 永: {total_nodes}")
 
             # Verify on-demand simplification further reduces nodes cleanly via HTTP API
-            handler = create_studio_handler(root)
-            srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-            port = srv.server_address[1]
-            t = threading.Thread(target=srv.serve_forever, daemon=True)
-            t.start()
-            try:
+            with _studio_server(root) as (port, urlopen):
                 poly_strokes = [{"type": "polygon", "points": [[x, y] for x, y in r], "weight": 1.0} for r in rings]
                 req = urllib.request.Request(
                     f"http://127.0.0.1:{port}/api/glyph/simplify-nodes",
@@ -456,14 +584,11 @@ class TestHanFontV1(unittest.TestCase):
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(req) as r:
+                with urlopen(req) as r:
                     res = json.loads(r.read().decode("utf-8"))
                     self.assertTrue(res["ok"])
                     self.assertLessEqual(res["after_nodes"], res["before_nodes"])
                     self.assertTrue(res["svg_path"].startswith("M "))
-            finally:
-                srv.shutdown()
-                srv.server_close()
 
 
     def test_v11_yellow_paper_dark_margin_no_black_box_and_exact_crop(self) -> None:
@@ -644,12 +769,7 @@ class TestHanFontV1(unittest.TestCase):
             self.assertEqual(len(yi_st["points"]), 6)
 
             # 4. Verify HTTP API endpoints: /api/stroke/resample-nodes & /api/stroke-templates (save + insert)
-            handler = create_studio_handler(root)
-            srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-            port = srv.server_address[1]
-            t = threading.Thread(target=srv.serve_forever, daemon=True)
-            t.start()
-            try:
+            with _studio_server(root) as (port, urlopen):
                 # Resample parametric stroke to 32 nodes
                 req1 = urllib.request.Request(
                     f"http://127.0.0.1:{port}/api/stroke/resample-nodes",
@@ -657,7 +777,7 @@ class TestHanFontV1(unittest.TestCase):
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(req1) as r:
+                with urlopen(req1) as r:
                     r1 = json.loads(r.read().decode("utf-8"))
                     self.assertTrue(r1["ok"])
                     self.assertEqual(r1["node_count"], 32)
@@ -672,7 +792,7 @@ class TestHanFontV1(unittest.TestCase):
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(req2) as r:
+                with urlopen(req2) as r:
                     r2 = json.loads(r.read().decode("utf-8"))
                     self.assertTrue(r2["ok"])
                     self.assertEqual(r2["node_count"], 12)
@@ -686,13 +806,10 @@ class TestHanFontV1(unittest.TestCase):
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(req3) as r:
+                with urlopen(req3) as r:
                     r3 = json.loads(r.read().decode("utf-8"))
                     self.assertTrue(r3["ok"])
                     self.assertEqual(len(r3["glyph"]["strokes"]), before_cnt + 1)
-            finally:
-                srv.shutdown()
-                srv.server_close()
 
 
 if __name__ == "__main__":

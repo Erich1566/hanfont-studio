@@ -98,6 +98,7 @@ def derive_font(
         or tracking != 0
     )
     transformed_count = 0
+    pending_advances: Dict[str, int] = {}
     if has_transform and (is_ttf or is_cff):
         glyph_set = font.getGlyphSet()
         hmtx = font["hmtx"]
@@ -116,10 +117,8 @@ def derive_font(
                     tt_pen = TTGlyphPen(glyph_set)
                     t_pen = TransformPen(tt_pen, matrix)
                     glyph_set[gname].draw(t_pen)
-                    new_g = tt_pen.glyph()
-                    glyf_table[gname] = new_g
-                    new_lsb = int(getattr(new_g, "xMin", lsb))
-                    hmtx[gname] = (new_adv, new_lsb)
+                    glyf_table[gname] = tt_pen.glyph()
+                    pending_advances[gname] = new_adv
                     transformed_count += 1
                 else:
                     hmtx[gname] = (new_adv, lsb)
@@ -172,10 +171,8 @@ def derive_font(
                 t_pen = TransformPen(tt_pen, (scale_upm, 0, 0, scale_upm, 0, 0))
                 cu2qu_pen = Cu2QuPen(t_pen, max_err=1.0, reverse_direction=False)
                 _draw_contours_to_pen(contours, cu2qu_pen)
-                glyph = tt_pen.glyph()
-                font["glyf"][gname] = glyph
-                lsb = int(getattr(glyph, "xMin", 0)) if contours else 0
-                hmtx[gname] = (adv, lsb)
+                font["glyf"][gname] = tt_pen.glyph()
+                pending_advances[gname] = adv
             elif is_cff:
                 if rec.mode == "strokes":
                     contours = remove_contour_overlaps(contours, clockwise_outer=False)
@@ -200,6 +197,15 @@ def derive_font(
                 hmtx[gname] = (adv, lsb)
 
             overridden.append(rec.char)
+
+    # A composite can precede its components in glyph order. Measure only
+    # after all transformations and overrides have installed their outlines.
+    if pending_advances:
+        glyf_table = font["glyf"]
+        for gname, adv in pending_advances.items():
+            glyph = glyf_table[gname]
+            glyph.recalcBounds(glyf_table)
+            font["hmtx"][gname] = (adv, glyph.xMin if glyph.numberOfContours else 0)
 
     # 4. Update family name if requested
     if family_name and "name" in font:

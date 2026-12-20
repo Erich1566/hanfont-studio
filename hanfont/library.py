@@ -8,6 +8,7 @@ through orthogonal style tokens without hardcoded arch/shoulder artifacts.
 
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Any, Dict, List
 
 from hanfont.project import GlyphRecord
@@ -487,7 +488,7 @@ def get_starter_glyphs(chars: str | None = None) -> List[GlyphRecord]:
                 codepoint=ord(ch),
                 advance_width=int(spec.get("advance_width", 1000)),
                 mode="strokes",
-                strokes=list(spec["strokes"]),
+                strokes=deepcopy(spec["strokes"]),
                 tags=list(spec.get("tags", [])),
             )
         )

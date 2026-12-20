@@ -282,11 +282,13 @@ def _build_font_object(project: FontProject, is_ttf: bool, remove_overlaps: bool
             _draw_contours_to_pen(contours, cu2qu_pen)
             glyph = tt_pen.glyph()
             glyf_table[rec.glyph_name] = glyph
-            adv = max(100, int(rec.advance_width) + tracking)
-            lsb = int(getattr(glyph, "xMin", 0)) if contours else 0
-            metrics[rec.glyph_name] = (adv, lsb)
 
+        # setupGlyf computes the bounds of the rounded quadratic outlines.
         fb.setupGlyf(glyf_table)
+        for rec in sorted_glyphs:
+            glyph = glyf_table[rec.glyph_name]
+            adv = max(100, int(rec.advance_width) + tracking)
+            metrics[rec.glyph_name] = (adv, glyph.xMin if glyph.numberOfContours else 0)
     else:
         charstrings: Dict[str, Any] = {}
         ps_name = _slugify_ps_name(meta.family_name, meta.style_name)
@@ -341,6 +343,16 @@ def _build_font_object(project: FontProject, is_ttf: bool, remove_overlaps: bool
     if is_ttf:
         fb.setupMaxp()
     return fb.font
+
+
+def _validate_build_formats(formats: Any) -> None:
+    """Check CLI and Web requests before writing any output files."""
+    supported = ("ttf", "otf", "woff2")
+    if not isinstance(formats, list) or not formats:
+        raise ValueError("formats must be a non-empty list of ttf, otf or woff2")
+    for fmt in formats:
+        if not isinstance(fmt, str) or fmt.strip().lower().lstrip(".") not in supported:
+            raise ValueError(f"Unsupported value in formats: {fmt!r}. Choose ttf, otf or woff2")
 
 
 def compile_project(

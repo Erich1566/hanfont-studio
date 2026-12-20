@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from hanfont import __version__
-from hanfont.compiler import compile_project
+from hanfont.compiler import _validate_build_formats, compile_project
 from hanfont.derive import derive_font
 from hanfont.library import get_starter_glyphs
 from hanfont.preview import glyph_to_svg_path_design
@@ -83,6 +83,14 @@ class _ProjectSession:
     def invalidate_char(self, ch: str) -> None:
         with self.lock:
             self._svg_cache.pop(ch, None)
+
+    def save_glyph(self, proj: FontProject, rec: GlyphRecord) -> str:
+        """Render before replacing a saved glyph or its cached preview."""
+        with self.lock:
+            path = glyph_to_svg_path_design(proj, rec)
+            proj.put_glyph(rec)
+            self._svg_cache[rec.char] = path
+            return path
 
     def svg_path_for(self, proj: FontProject, rec: GlyphRecord) -> str:
         with self.lock:
@@ -713,13 +721,12 @@ def create_studio_handler(project_dir: Path):
                             svg_viewbox=list(body.get("svg_viewbox", [0.0, 0.0, 1000.0, 1000.0])),
                             tags=list(body.get("tags", [])),
                         )
-                        proj.put_glyph(rec)
-                        session.invalidate_char(ch)
+                        svg_path = session.save_glyph(proj, rec)
                         self._send_json(
                             {
                                 "ok": True,
                                 "glyph": rec.to_dict(),
-                                "svg_path": session.svg_path_for(proj, rec),
+                                "svg_path": svg_path,
                             }
                         )
                         return
@@ -761,6 +768,7 @@ def create_studio_handler(project_dir: Path):
 
                     if path == "/api/build":
                         formats = body.get("formats", ["ttf", "otf", "woff2"])
+                        _validate_build_formats(formats)
                         result = compile_project(proj, formats=formats)
                         downloads = {
                             fmt: f"/api/dist/{Path(info['path']).name}"

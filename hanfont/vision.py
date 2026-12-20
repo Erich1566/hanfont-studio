@@ -345,25 +345,27 @@ def _extract_subpixel_contours(field: np.ndarray, level: float = 0.5) -> List[Tu
         denom = vb - va
         if abs(denom) < 1e-6:
             return 0.5
-        return float(np.clip((level - va) / denom, 0.02, 0.98))
+        return min(0.98, max(0.02, (level - va) / denom))
 
-    # Quantized edge keys: (edge_orientation, row, col) so adjacent cells match exactly
-    def edge_key_and_pt(r: int, c: int, e: int) -> Tuple[Tuple[int, int, int], Tuple[float, float]]:
-        if e == 0:  # top edge: horizontal at (r, c)
-            t = interp(float(field[r, c]), float(field[r, c + 1]))
-            return (0, r, c), (c + t, float(r))
-        if e == 2:  # bottom edge: horizontal at (r+1, c)
-            t = interp(float(field[r + 1, c]), float(field[r + 1, c + 1]))
-            return (0, r + 1, c), (c + t, float(r + 1))
-        if e == 3:  # left edge: vertical at (r, c)
-            t = interp(float(field[r, c]), float(field[r + 1, c]))
-            return (1, r, c), (float(c), r + t)
-        # e == 1: right edge: vertical at (r, c+1)
-        t = interp(float(field[r, c + 1]), float(field[r + 1, c + 1]))
-        return (1, r, c + 1), (float(c + 1), r + t)
+    # Neighbouring cells share edge keys. Interpolate each edge just once,
+    # when following the directed segments to assemble a contour.
+    def edge_key(r: int, c: int, e: int) -> Tuple[int, int, int]:
+        if e == 0:  # top
+            return (0, r, c)
+        if e == 2:  # bottom
+            return (0, r + 1, c)
+        if e == 3:  # left
+            return (1, r, c)
+        return (1, r, c + 1)  # right
 
-    next_map: Dict[Tuple[int, int, int], Tuple[Tuple[int, int, int], Tuple[float, float]]] = {}
-    pt_map: Dict[Tuple[int, int, int], Tuple[float, float]] = {}
+    def edge_point(key: Tuple[int, int, int]) -> Tuple[float, float]:
+        vertical, r, c = key
+        start = float(field[r, c])
+        if vertical:
+            return (float(c), r + interp(start, float(field[r + 1, c])))
+        return (c + interp(start, float(field[r, c + 1])), float(r))
+
+    next_map: Dict[Tuple[int, int, int], Tuple[int, int, int]] = {}
 
     for r_np, c_np in zip(ys, xs):
         r, c = int(r_np), int(c_np)
@@ -378,24 +380,20 @@ def _extract_subpixel_contours(field: np.ndarray, level: float = 0.5) -> List[Tu
             if (cd == 5 and center < level) or (cd == 10 and center >= level):
                 segs = [(3, 2), (1, 0)] if cd == 5 else [(0, 3), (2, 1)]
         for e_from, e_to in segs:
-            k1, p1 = edge_key_and_pt(r, c, e_from)
-            k2, p2 = edge_key_and_pt(r, c, e_to)
-            next_map[k1] = (k2, p2)
-            pt_map[k1] = p1
-            pt_map[k2] = p2
+            next_map[edge_key(r, c, e_from)] = edge_key(r, c, e_to)
 
     visited: set[Tuple[int, int, int]] = set()
     loops: List[Tuple[np.ndarray, bool]] = []
 
-    for start_key in list(next_map.keys()):
+    for start_key in next_map:
         if start_key in visited:
             continue
         curr = start_key
         pts: List[Tuple[float, float]] = []
         while curr not in visited and curr in next_map:
             visited.add(curr)
-            pts.append(pt_map[curr])
-            curr, _ = next_map[curr]
+            pts.append(edge_point(curr))
+            curr = next_map[curr]
             if curr == start_key:
                 break
         if len(pts) < 12:
