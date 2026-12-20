@@ -22,11 +22,12 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from fontTools.ttLib import TTFont
 
@@ -36,7 +37,7 @@ from hanfont.derive import derive_font
 from hanfont.inspector import inspect_font
 from hanfont.library import STARTER_GLYPHS, get_starter_glyphs
 from hanfont.preview import render_specimen_png, render_specimen_svg
-from hanfont.project import FontProject, GlyphRecord
+from hanfont.project import FontProject, GlyphRecord, _atomic_write_text
 from hanfont.server import create_studio_handler
 from hanfont.stroke_templates import (
     apply_template_to_project,
@@ -89,6 +90,248 @@ def _studio_server(root: Path):
 
 
 class TestHanFontV1(unittest.TestCase):
+    def test_multi_format_reuses_outlines_and_preserves_single_format_output(self) -> None:
+        from hanfont import compiler
+
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = FontProject.create(tmp)
+            proj.put_glyphs(get_starter_glyphs("永明一 "))
+            proj.put_glyph(GlyphRecord("回", ord("回"), mode="svg", svg_paths=[
+                "M100 100H900V900H100Z M300 300V700H700V300Z",
+            ]))
+            for merge in (True, False):
+                with self.subTest(merge=merge), patch.object(
+                    compiler, "glyph_to_upm_contours", wraps=compiler.glyph_to_upm_contours
+                ) as render, patch.object(
+                    compiler, "remove_contour_overlaps", wraps=compiler.remove_contour_overlaps
+                ) as union:
+                    outputs = compile_project(proj, remove_overlaps=merge)["outputs"]
+                    self.assertCountEqual([c.args[1].char for c in render.call_args_list], proj.glyphs)
+                    self.assertEqual(union.call_count, len(proj.glyphs) - 1 if merge else 0)
+
+                for fmt in ("ttf", "otf", "woff2"):
+                    single = compile_project(proj, (fmt,), stem="single", remove_overlaps=merge)["outputs"]
+                    with TTFont(outputs[fmt]["path"]) as multi, TTFont(single[fmt]["path"]) as one:
+                        table = "CFF " if fmt == "otf" else "glyf"
+                        self.assertEqual(multi.getTableData(table), one.getTableData(table))
+                        self.assertEqual(multi["hmtx"].metrics, one["hmtx"].metrics)
+                        self.assertEqual(multi.getBestCmap(), one.getBestCmap())
+
+    def test_invalid_python_formats_rejected_before_output(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = FontProject.create(tmp)
+            out = Path(tmp) / "output"
+            for formats in ((), ("ttf", "bad"), "ttf", ["otf", None]):
+                with self.subTest(formats=formats), self.assertRaisesRegex(ValueError, "formats"):
+                    compile_project(proj, formats, out_dir=out)
+            self.assertFalse(out.exists())
+
+    def test_style_template_written_only_when_changed(self) -> None:
+        from hanfont.stroke_templates import save_style_template
+
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = FontProject.create(tmp)
+            template = {"width_profiles": {"heng": [1, 2]}}
+            path = proj.root / proj.STYLE_TEMPLATE_FILE
+            with patch("hanfont.project._atomic_write_text", wraps=_atomic_write_text) as write:
+                save_style_template(proj, template)
+                self.assertEqual(proj.style_template, template)
+                proj.set_style_template(template)
+                proj = FontProject.load(tmp)
+                proj.put_glyphs(get_starter_glyphs("一二"))
+                proj.delete_glyph("二")
+                proj.save()
+                self.assertEqual([c.args[0] for c in write.call_args_list].count(path), 1)
+                proj.style_template["width_profiles"]["heng"][1] = 3
+                proj.save()
+                self.assertEqual([c.args[0] for c in write.call_args_list].count(path), 2)
+                self.assertEqual(FontProject.load(tmp).style_template, proj.style_template)
+                path.unlink()
+                proj.save()
+                self.assertTrue(path.exists())
+                proj.set_style_template(None)
+                self.assertFalse(path.exists())
+                self.assertIsNone(FontProject.load(tmp).style_template)
+                self.assertFalse(json.loads((proj.root / proj.PROJECT_FILE).read_text("utf-8"))["has_style_template"])
+
+    def test_cli_batches_glyph_and_template_writes(self) -> None:
+        from hanfont.cli import main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = FontProject.create(tmp)
+            proj.set_style_template({"width_profiles": {}})
+            traced = {
+                "records": [GlyphRecord(ch, ord(ch), mode="svg", svg_paths=["M0 0H10V10Z"]) for ch in "水火"],
+                "layout_detected": "auto", "boxes": [], "completeness": [], "verify_path": None,
+            }
+            for args in (
+                ["glyph", "seed", tmp, "--chars", "一二"],
+                ["template", "apply", tmp, "--key", "shu", "--apply-all-glyphs"],
+                ["glyph", "from-image", tmp, "--image", "x.png", "--chars", "水火"],
+                ["pdf", "extract-chars", tmp, "--pdf", "x.pdf", "--chars", "水火"],
+            ):
+                with self.subTest(args=args), patch("hanfont.cli.trace_glyphs_from_image_detailed", return_value=traced), \
+                        patch("hanfont.cli.render_pdf_page", return_value={"page": 1, "dpi": 250, "png_bytes": b""}), \
+                        patch("hanfont.project._atomic_write_text", wraps=_atomic_write_text) as write, \
+                        redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(main(["--json", *args]), 0, output.getvalue())
+                    self.assertTrue(json.loads(output.getvalue())["ok"])
+                    paths = [c.args[0] for c in write.call_args_list]
+                    self.assertEqual(paths.count(proj.root / proj.PROJECT_FILE), 1)
+                    self.assertNotIn(proj.root / proj.STYLE_TEMPLATE_FILE, paths)
+                    self.assertEqual(len(paths), 3)
+            saved = FontProject.load(tmp)
+            self.assertEqual(saved.glyphs["一"].strokes[-1]["type"], "shu")
+            self.assertEqual(saved.glyphs["火"].mode, "svg")
+            for ch, reason in (("无", "not found"), ("火", "svg mode"), ("二", "out of range")):
+                with redirect_stdout(io.StringIO()) as output:
+                    code = main(["--json", "template", "apply", tmp, "--char", ch, "--key", "heng", "--stroke-index", "99"])
+                    self.assertNotEqual(code, 0)
+                    self.assertIn(reason, json.loads(output.getvalue())["error"]["message"])
+
+    def test_reapplying_same_template_skips_unchanged_glyphs(self) -> None:
+        from hanfont.cli import main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = FontProject.create(tmp)
+            proj.put_glyphs(get_starter_glyphs("永明"))
+            stroke = find_template(proj, "heng")["stroke"]
+            first = apply_template_to_project(proj, stroke)
+            self.assertEqual(first["updated_glyphs"], 2)
+            with patch("hanfont.project._atomic_write_text", wraps=_atomic_write_text) as write:
+                self.assertEqual(apply_template_to_project(proj, stroke), first)
+                with redirect_stdout(io.StringIO()):
+                    code = main(["--json", "template", "apply", tmp, "--key", "heng", "--apply-all-glyphs", "--all-type"])
+                    self.assertEqual(code, 0)
+                write.assert_not_called()
+
+    def test_web_template_batch_validates_before_writing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = FontProject.create(tmp)
+            proj.put_glyphs(get_starter_glyphs("一二"))
+            with _studio_server(proj.root) as (port, urlopen):
+                base = f"http://127.0.0.1:{port}/api"
+
+                def apply(chars, **options):
+                    return urlopen(urllib.request.Request(
+                        base + "/stroke-templates",
+                        data=json.dumps({"action": "apply", "key": "shu", "chars": chars, **options}).encode(),
+                        headers={"Content-Type": "application/json"},
+                    ))
+
+                with urlopen(base + "/project") as response:
+                    before = json.load(response)["glyphs"]
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    apply(["一", "无"])
+                error.exception.close()
+                self.assertEqual(FontProject.load(tmp).glyphs, proj.glyphs)
+                with urlopen(base + "/project") as response:
+                    self.assertEqual(json.load(response)["glyphs"], before)
+                with patch("hanfont.project._atomic_write_text", wraps=_atomic_write_text) as write, apply(["一", "二"]) as response:
+                    results = json.load(response)["results"]
+                    self.assertEqual([c.args[0].name for c in write.call_args_list].count("project.json"), 1)
+                with urlopen(base + "/project") as response:
+                    after = json.load(response)["glyphs"]
+                self.assertEqual([g["svg_path"] for g in after], [r["svg_path"] for r in results])
+                self.assertEqual([g["stroke_count"] for g in after], [2, 3])
+                with patch("hanfont.project._atomic_write_text", wraps=_atomic_write_text) as write:
+                    with apply(["一", "二"], all_type=True) as response:
+                        self.assertTrue(json.load(response)["ok"])
+                    write.assert_not_called()
+
+    def test_svg_path_diagnostics_and_valid_compact_syntax(self) -> None:
+        from hanfont.svg_import import parse_svg_path_d, svg_paths_to_design_rings
+
+        for path, message in (
+            ("", "non-empty"), ("10 10", "start with M"), ("L0 0", "start with M"),
+            ("M1", "'M'.*2 numbers.*end"), ("M0 0 c1 2 3Z", "'c'.*6 numbers.*3.*'Z'"),
+            ("M0 0 12", "'L'.*2 numbers"), ("M0 0 Z 5", "after Z"),
+            ("M0 0A1 2 3 0 0 5 6", "Unsupported.*'A'.*character 5.*Convert"),
+            ("M0 0s2 4 6 8", "Unsupported.*'s'"), ("M1@2", "@.*character 3"),
+            ("M0,,1", "comma"), ("M1 2,", "comma"), ("M1e999 0", "finite"),
+        ):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, message):
+                parse_svg_path_d(path)
+        contours = parse_svg_path_d("m.5,-2e1 1.+4h5v-2q1 2 3 4z l1 2z")
+        self.assertEqual(contours[0][1], ("L", [(1.5, -16.0)]))
+        self.assertEqual(contours[0][-2][1][-1], (9.5, -14.0))
+        self.assertEqual(contours[1][:2], [("M", [(0.5, -20.0)]), ("L", [(1.5, -18.0)])])
+        with self.assertRaisesRegex(ValueError, "Path #2.*'Q'"):
+            svg_paths_to_design_rings(["M0 0L1 2Z", "M0 0Q1"], [0, 0, 100, 100])
+
+    def test_svg_import_errors_preserve_existing_glyph(self) -> None:
+        from hanfont.cli import main
+        from hanfont.svg_import import load_svg_file
+
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = FontProject.create(tmp)
+            proj.put_glyphs(get_starter_glyphs("一"))
+            svg = Path(tmp) / "bad.svg"
+            for xml, message in (
+                ("<svg>", "bad.svg.*line 1"),
+                ('<svg viewBox="0 0 4"/>', "bad.svg.*viewBox"),
+                ('<svg width="-4px"/>', "positive"),
+                ("<svg><rect/></svg>", "Convert shapes"),
+            ):
+                svg.write_text(xml, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, message):
+                    load_svg_file(svg)
+            svg.write_text('<svg><path d="M1 2Z"/><path d="M0 0L5"/></svg>', encoding="utf-8")
+            for args, message in (
+                (["--svg-file", str(svg)], "Path #2.*'L'.*2 numbers"),
+                (["--svg-path", "M0 0Z", "--viewbox", "0,0,abc,100"], "viewBox"),
+                (["--svg-path", "M0 0Z", "--viewbox", "0,0,0,100"], "positive"),
+            ):
+                with redirect_stdout(io.StringIO()) as output:
+                    code = main(["--json", "glyph", "add-svg", tmp, "--char", "一", *args])
+                    self.assertNotEqual(code, 0)
+                    self.assertRegex(json.loads(output.getvalue())["error"]["message"], message)
+            with _studio_server(proj.root) as (port, urlopen):
+                for payload, message in (
+                    ({"svg_paths": ["M0 0T1 2"]}, "Path #1.*Unsupported.*'T'"),
+                    ({"svg_paths": []}, "non-empty"),
+                    ({"svg_paths": "M0 0Z"}, "list.*svg_paths"),
+                    ({"svg_paths": ["M0 0Z"], "svg_viewbox": None}, "viewBox"),
+                ):
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/api/glyph",
+                        data=json.dumps({"char": "一", "mode": "svg", **payload}).encode(),
+                        headers={"Content-Type": "application/json"},
+                    )
+                    with self.assertRaises(urllib.error.HTTPError) as error:
+                        urlopen(req)
+                    with error.exception as response:
+                        self.assertEqual(response.code, 400)
+                        self.assertRegex(json.load(response)["error"], message)
+            self.assertEqual(FontProject.load(tmp).glyphs, proj.glyphs)
+            proj.put_glyph(GlyphRecord("坏", ord("坏"), mode="svg", svg_paths=["M0 0H"]))
+            with self.assertRaisesRegex(ValueError, "Glyph '坏'.*Path #1.*'H'.*1 number"):
+                compile_project(proj)
+
+    def test_ink_component_filter_and_ruler_masks(self) -> None:
+        import cv2
+        import numpy as np
+        from hanfont.layout import suppress_page_rulers
+        from hanfont.vision import _binarize_ink
+
+        gray = np.full((500, 500), 255, dtype=np.uint8)
+        gray[30:32, 30:32] = 0
+        gray[100:140, 120:145] = 0
+        gray[200:240, 200:225] = 0
+        ink, _, _ = _binarize_ink(gray)
+        self.assertEqual(ink.dtype, np.uint8)
+        self.assertFalse(ink[:80].any())
+        self.assertEqual(ink[110, 130], 255)
+        self.assertEqual(ink[220, 210], 255)
+        expected = ink.copy()
+        ink[50:450, 50:52] = ink[50:450, 400:402] = 255
+        ink[60:62, 60:390] = ink[420:422, 60:390] = 255
+        ink[350:353, 350:353] = 255
+        with patch("hanfont.layout.cv2.dilate", wraps=cv2.dilate) as dilate:
+            np.testing.assert_array_equal(suppress_page_rulers(ink), expected)
+            self.assertEqual(dilate.call_count, 2)
+        self.assertEqual(ink[80, 50], 255)
+
     def test_starter_strokes_are_independent(self) -> None:
         first, second = get_starter_glyphs("一一")
         original = second.strokes[0]["p0"][0]

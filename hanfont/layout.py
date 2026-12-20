@@ -36,40 +36,29 @@ def suppress_page_rulers(ink_mask: np.ndarray) -> np.ndarray:
 
     cleaned = ink_mask.copy()
 
-    # Detect tall thin vertical lines (column dividers / outer frames)
-    v_len = max(60, int(h * 0.38))
-    v_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (1, v_len))
-    v_lines = cv2.morphologyEx(cleaned, cv2.MORPH_OPEN, v_kernel)
-    num_v, labels_v, stats_v, _ = cv2.connectedComponentsWithStats(v_lines, connectivity=8)
-    max_v_thick = max(10, int(w * 0.016))
-    for i in range(1, num_v):
-        lw = int(stats_v[i, cv2.CC_STAT_WIDTH])
-        lh = int(stats_v[i, cv2.CC_STAT_HEIGHT])
-        if lw <= max_v_thick and lh >= v_len:
-            # Dilate slightly horizontally by 1px to remove anti-aliased edge residue
-            line_mask = (labels_v == i).astype(np.uint8) * 255
-            line_mask = cv2.dilate(line_mask, np.ones((5, 5), dtype=np.uint8), iterations=1)
-            cleaned[line_mask > 0] = 0
-
-    # Detect wide thin horizontal lines (top/bottom frames / underlines / table rules)
-    h_len = max(60, int(w * 0.38))
-    h_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (h_len, 1))
-    h_lines = cv2.morphologyEx(cleaned, cv2.MORPH_OPEN, h_kernel)
-    num_h, labels_h, stats_h, _ = cv2.connectedComponentsWithStats(h_lines, connectivity=8)
-    max_h_thick = max(10, int(h * 0.016))
-    for i in range(1, num_h):
-        lw = int(stats_h[i, cv2.CC_STAT_WIDTH])
-        lh = int(stats_h[i, cv2.CC_STAT_HEIGHT])
-        if lh <= max_h_thick and lw >= h_len:
-            line_mask = (labels_h == i).astype(np.uint8) * 255
-            line_mask = cv2.dilate(line_mask, np.ones((5, 5), dtype=np.uint8), iterations=1)
-            cleaned[line_mask > 0] = 0
+    # Process vertical then horizontal rulers. Dilation distributes over the
+    # union of selected labels, so one dilation per direction is sufficient.
+    for vertical in (True, False):
+        length = max(60, int((h if vertical else w) * 0.38))
+        max_thick = max(10, int((w if vertical else h) * 0.016))
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (1, length) if vertical else (length, 1))
+        lines = cv2.morphologyEx(cleaned, cv2.MORPH_OPEN, kernel)
+        _, labels, stats, _ = cv2.connectedComponentsWithStats(lines, connectivity=8)
+        widths, heights = stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT]
+        spans, thicknesses = (heights, widths) if vertical else (widths, heights)
+        rulers = (spans >= length) & (thicknesses <= max_thick)
+        rulers[0] = False
+        if rulers.any():
+            line_mask = rulers.astype(np.uint8)[labels]
+            cleaned[cv2.dilate(line_mask, np.ones((5, 5), dtype=np.uint8)) > 0] = 0
 
     # Remove tiny isolated corner residue left after subtracting intersecting frame lines
-    num_c, labels_c, stats_c, _ = cv2.connectedComponentsWithStats(cleaned, connectivity=8)
-    for i in range(1, num_c):
-        if stats_c[i, cv2.CC_STAT_AREA] < 24 and max(stats_c[i, cv2.CC_STAT_WIDTH], stats_c[i, cv2.CC_STAT_HEIGHT]) < 10:
-            cleaned[labels_c == i] = 0
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(cleaned, connectivity=8)
+    tiny = ((stats[:, cv2.CC_STAT_AREA] < 24) &
+            (stats[:, cv2.CC_STAT_WIDTH] < 10) & (stats[:, cv2.CC_STAT_HEIGHT] < 10))
+    tiny[0] = False
+    if tiny.any():
+        cleaned[tiny[labels]] = 0
 
     return cleaned
 

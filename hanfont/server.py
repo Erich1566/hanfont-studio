@@ -7,13 +7,14 @@ import mimetypes
 import sys as _sys
 import threading
 import urllib.parse
+from dataclasses import replace
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 from hanfont import __version__
-from hanfont.compiler import _validate_build_formats, compile_project
+from hanfont.compiler import compile_project
 from hanfont.derive import derive_font
 from hanfont.library import get_starter_glyphs
 from hanfont.preview import glyph_to_svg_path_design
@@ -441,14 +442,13 @@ def create_studio_handler(project_dir: Path):
                             if rec is None:
                                 raise ValueError(f"Glyph '{ch}' not found")
                             new_strokes, _n = apply_template_to_glyph(rec, tpl["stroke"], stroke_index=None, all_type=False)
-                            rec.strokes = new_strokes
-                            proj.put_glyph(rec)
-                            session.invalidate_char(ch)
+                            rec = replace(rec, strokes=new_strokes)
+                            svg_path = session.save_glyph(proj, rec)
                             self._send_json(
                                 {
                                     "ok": True,
                                     "glyph": rec.to_dict(),
-                                    "svg_path": session.svg_path_for(proj, rec),
+                                    "svg_path": svg_path,
                                     "stroke_index": len(new_strokes) - 1,
                                 }
                             )
@@ -476,8 +476,10 @@ def create_studio_handler(project_dir: Path):
                             )
                             stroke_index = body.get("stroke_index")
                             all_type = bool(body.get("all_type", False))
+                            # Validate and render every target before changing the project or cache.
+                            pending = {}
                             for ch in targets:
-                                rec = proj.glyphs.get(ch)
+                                rec = pending.get(ch) or proj.glyphs.get(ch)
                                 if rec is None:
                                     raise ValueError(f"Glyph '{ch}' not found")
                                 new_strokes, n = apply_template_to_glyph(
@@ -486,17 +488,18 @@ def create_studio_handler(project_dir: Path):
                                     stroke_index=int(stroke_index) if stroke_index is not None else None,
                                     all_type=all_type,
                                 )
-                                rec.strokes = new_strokes
-                                proj.put_glyph(rec)
-                                session.invalidate_char(ch)
+                                pending[ch] = replace(rec, strokes=new_strokes)
                                 results.append(
                                     {
                                         "char": ch,
                                         "replaced": n,
                                         "stroke_count": len(new_strokes),
-                                        "svg_path": session.svg_path_for(proj, rec),
+                                        "svg_path": glyph_to_svg_path_design(proj, pending[ch]),
                                     }
                                 )
+                            proj.put_glyphs(rec for ch, rec in pending.items() if rec != proj.glyphs[ch])
+                            for result in results:
+                                session._svg_cache[result["char"]] = result["svg_path"]
                             self._send_json(
                                 {
                                     "ok": True,
@@ -711,6 +714,11 @@ def create_studio_handler(project_dir: Path):
                         ch = str(body.get("char", ""))
                         if len(ch) != 1:
                             raise ValueError("'char' must be a single character")
+                        if body.get("mode") == "svg":
+                            if not isinstance(body.get("svg_paths"), list):
+                                raise ValueError("Provide a list of SVG path strings in svg_paths")
+                            if "svg_viewbox" in body and not isinstance(body["svg_viewbox"], list):
+                                raise ValueError("SVG viewBox must be a list of four numbers (x, y, width, height)")
                         rec = GlyphRecord(
                             char=ch,
                             codepoint=ord(ch),
@@ -768,7 +776,6 @@ def create_studio_handler(project_dir: Path):
 
                     if path == "/api/build":
                         formats = body.get("formats", ["ttf", "otf", "woff2"])
-                        _validate_build_formats(formats)
                         result = compile_project(proj, formats=formats)
                         downloads = {
                             fmt: f"/api/dist/{Path(info['path']).name}"

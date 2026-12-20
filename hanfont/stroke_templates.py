@@ -104,11 +104,7 @@ def load_style_template(project: FontProject) -> Optional[Dict[str, Any]]:
 
 
 def save_style_template(project: FontProject, template: Dict[str, Any]) -> Dict[str, Any]:
-    project.root.mkdir(parents=True, exist_ok=True)
-    sf = _style_template_file(project)
-    tmp = sf.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(template, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(sf)
+    project.set_style_template(template)
     return template
 
 
@@ -487,8 +483,10 @@ def apply_template_to_project(
             continue
         new_strokes, count = apply_template_to_strokes(rec.strokes, template_stroke, all_type=True)
         if count > 0:
-            rec.strokes = new_strokes
-            changed_records.append(rec)
+            # Preserve the match summary even when a previous sync already applied the gesture.
+            if new_strokes != rec.strokes:
+                rec.strokes = new_strokes
+                changed_records.append(rec)
             updated_chars.append(ch)
             total_strokes += count
     if changed_records:

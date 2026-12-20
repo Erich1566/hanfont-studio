@@ -249,63 +249,44 @@ def _setup_bilingual_names(fb: FontBuilder, project: FontProject) -> None:
     name_table.setName(meta.family_name_zh, 16, 3, 1, 0x0804)
 
 
-def _build_font_object(project: FontProject, is_ttf: bool, remove_overlaps: bool = True) -> Any:
+def _build_fonts(
+    project: FontProject, need_ttf: bool, need_otf: bool, remove_overlaps: bool,
+) -> tuple[Any, Any]:
+    """Feed both encoders one glyph at a time, without caching a font's worth of contours."""
     meta = project.metadata
     sorted_glyphs = sorted(project.glyphs.values(), key=lambda r: r.codepoint)
-
-    glyph_order = [".notdef"] + [rec.glyph_name for rec in sorted_glyphs]
-    cmap = {rec.codepoint: rec.glyph_name for rec in sorted_glyphs}
-
-    fb = FontBuilder(meta.upm, isTTF=is_ttf)
-    fb.setupGlyphOrder(glyph_order)
-    fb.setupCharacterMap(cmap)
-
-    metrics: Dict[str, tuple[int, int]] = {".notdef": (800, 120)}
     tracking = int(round(project.style.tracking))
+    prepare = remove_contour_overlaps if remove_overlaps else normalize_winding
+    glyf_table: Dict[str, Any] = {}
+    charstrings: Dict[str, Any] = {}
+    otf_metrics = {".notdef": (800, 120)}
 
-    if is_ttf:
-        glyf_table: Dict[str, Any] = {}
+    if need_ttf:
         pen = TTGlyphPen(None)
-        _draw_contours_to_pen(_notdef_contours(meta.ascender, meta.descender, clockwise_outer=True), pen)
+        _draw_contours_to_pen(_notdef_contours(meta.ascender, meta.descender), pen)
         glyf_table[".notdef"] = pen.glyph()
-
-        for rec in sorted_glyphs:
-            contours = glyph_to_upm_contours(project, rec)
-            if rec.mode == "strokes":
-                contours = (
-                    remove_contour_overlaps(contours, clockwise_outer=True)
-                    if remove_overlaps
-                    else normalize_winding(contours, clockwise_outer=True)
-                )
-            tt_pen = TTGlyphPen(None)
-            cu2qu_pen = Cu2QuPen(tt_pen, max_err=0.5, reverse_direction=False)
-            _draw_contours_to_pen(contours, cu2qu_pen)
-            glyph = tt_pen.glyph()
-            glyf_table[rec.glyph_name] = glyph
-
-        # setupGlyf computes the bounds of the rounded quadratic outlines.
-        fb.setupGlyf(glyf_table)
-        for rec in sorted_glyphs:
-            glyph = glyf_table[rec.glyph_name]
-            adv = max(100, int(rec.advance_width) + tracking)
-            metrics[rec.glyph_name] = (adv, glyph.xMin if glyph.numberOfContours else 0)
-    else:
-        charstrings: Dict[str, Any] = {}
-        ps_name = _slugify_ps_name(meta.family_name, meta.style_name)
-
+    if need_otf:
         nd_pen = T2CharStringPen(800, None)
         _draw_contours_to_pen(_notdef_contours(meta.ascender, meta.descender, clockwise_outer=False), nd_pen)
         charstrings[".notdef"] = nd_pen.getCharString()
 
-        for rec in sorted_glyphs:
+    for rec in sorted_glyphs:
+        try:
             contours = glyph_to_upm_contours(project, rec)
-            if rec.mode == "strokes":
-                contours = (
-                    remove_contour_overlaps(contours, clockwise_outer=False)
-                    if remove_overlaps
-                    else normalize_winding(contours, clockwise_outer=False)
-                )
-            else:
+        except ValueError as exc:
+            raise ValueError(f"Glyph '{rec.char}' (U+{rec.codepoint:04X}): {exc}") from exc
+        if rec.mode == "strokes":
+            contours = prepare(contours, clockwise_outer=need_ttf)
+
+        if need_ttf:
+            tt_pen = TTGlyphPen(None)
+            cu2qu_pen = Cu2QuPen(tt_pen, max_err=0.5, reverse_direction=False)
+            _draw_contours_to_pen(contours, cu2qu_pen)
+            glyf_table[rec.glyph_name] = tt_pen.glyph()
+
+        if need_otf:
+            # Reverse every ring together so holes retain their opposite winding.
+            if need_ttf or rec.mode != "strokes":
                 contours = [reverse_contour(c) for c in contours]
             adv = max(100, int(rec.advance_width) + tracking)
             t2_pen = T2CharStringPen(adv, None)
@@ -316,12 +297,39 @@ def _build_font_object(project: FontProject, is_ttf: bool, remove_overlaps: bool
             bpen = BoundsPen(None)
             _draw_contours_to_pen(contours, bpen)
             lsb = int(round(bpen.bounds[0])) if bpen.bounds else 0
-            metrics[rec.glyph_name] = (adv, lsb)
+            otf_metrics[rec.glyph_name] = (adv, lsb)
 
+    ttf = _build_font_object(project, sorted_glyphs, glyf_table, is_ttf=True) if need_ttf else None
+    otf = _build_font_object(project, sorted_glyphs, charstrings, is_ttf=False, metrics=otf_metrics) if need_otf else None
+    return ttf, otf
+
+
+def _build_font_object(
+    project: FontProject, sorted_glyphs: List[GlyphRecord], outlines: Dict[str, Any],
+    is_ttf: bool, metrics: Dict[str, tuple[int, int]] | None = None,
+) -> Any:
+    meta = project.metadata
+    glyph_order = [".notdef"] + [rec.glyph_name for rec in sorted_glyphs]
+    cmap = {rec.codepoint: rec.glyph_name for rec in sorted_glyphs}
+
+    fb = FontBuilder(meta.upm, isTTF=is_ttf)
+    fb.setupGlyphOrder(glyph_order)
+    fb.setupCharacterMap(cmap)
+
+    if is_ttf:
+        # setupGlyf computes the bounds of the rounded quadratic outlines.
+        fb.setupGlyf(outlines)
+        metrics = {".notdef": (800, 120)}
+        tracking = int(round(project.style.tracking))
+        for rec in sorted_glyphs:
+            glyph = outlines[rec.glyph_name]
+            adv = max(100, int(rec.advance_width) + tracking)
+            metrics[rec.glyph_name] = (adv, glyph.xMin if glyph.numberOfContours else 0)
+    else:
         fb.setupCFF(
-            psName=ps_name,
+            psName=_slugify_ps_name(meta.family_name, meta.style_name),
             fontInfo={"FullName": f"{meta.family_name} {meta.style_name}", "FamilyName": meta.family_name},
-            charStringsDict=charstrings,
+            charStringsDict=outlines,
             privateDict={"defaultWidthX": meta.default_advance, "nominalWidthX": 0},
         )
 
@@ -345,14 +353,18 @@ def _build_font_object(project: FontProject, is_ttf: bool, remove_overlaps: bool
     return fb.font
 
 
-def _validate_build_formats(formats: Any) -> None:
-    """Check CLI and Web requests before writing any output files."""
+def _validate_build_formats(formats: Any) -> List[str]:
+    """Normalize and check formats before writing any output files."""
     supported = ("ttf", "otf", "woff2")
-    if not isinstance(formats, list) or not formats:
+    if not isinstance(formats, Sequence) or isinstance(formats, (str, bytes)) or not formats:
         raise ValueError("formats must be a non-empty list of ttf, otf or woff2")
+    normalized = []
     for fmt in formats:
-        if not isinstance(fmt, str) or fmt.strip().lower().lstrip(".") not in supported:
+        name = fmt.strip().lower().lstrip(".") if isinstance(fmt, str) else None
+        if name not in supported:
             raise ValueError(f"Unsupported value in formats: {fmt!r}. Choose ttf, otf or woff2")
+        normalized.append(name)
+    return normalized
 
 
 def compile_project(
@@ -363,16 +375,19 @@ def compile_project(
     remove_overlaps: bool = True,
 ) -> Dict[str, Any]:
     """Compile project into requested font formats (.ttf, .otf, .woff2)."""
+    normalized_formats = _validate_build_formats(formats)
     target_dir = Path(out_dir) if out_dir else (project.root / FontProject.BUILD_DIR)
     target_dir.mkdir(parents=True, exist_ok=True)
     file_stem = stem or _slugify_ps_name(project.metadata.family_name, project.metadata.style_name)
 
-    normalized_formats = [f.strip().lower().lstrip(".") for f in formats]
     outputs: Dict[str, Dict[str, Any]] = {}
 
-    ttf_font = None
-    if "ttf" in normalized_formats or "woff2" in normalized_formats:
-        ttf_font = _build_font_object(project, is_ttf=True, remove_overlaps=remove_overlaps)
+    ttf_font, otf_font = _build_fonts(
+        project,
+        need_ttf="ttf" in normalized_formats or "woff2" in normalized_formats,
+        need_otf="otf" in normalized_formats,
+        remove_overlaps=remove_overlaps,
+    )
 
     if "ttf" in normalized_formats:
         ttf_path = target_dir / f"{file_stem}.ttf"
@@ -388,7 +403,6 @@ def compile_project(
         outputs["woff2"] = {"path": str(woff2_path.resolve()), "bytes": woff2_path.stat().st_size}
 
     if "otf" in normalized_formats:
-        otf_font = _build_font_object(project, is_ttf=False, remove_overlaps=remove_overlaps)
         otf_path = target_dir / f"{file_stem}.otf"
         otf_font.save(str(otf_path))
         outputs["otf"] = {"path": str(otf_path.resolve()), "bytes": otf_path.stat().st_size}

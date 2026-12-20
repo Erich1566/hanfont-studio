@@ -83,12 +83,12 @@ def _binarize_ink(gray: np.ndarray) -> Tuple[np.ndarray, float, bool]:
         thresh = 255 - thresh
         dark_on_light = False
 
-    num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(thresh, connectivity=8)
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(thresh, connectivity=8)
     min_area = max(4, int((h * w) * 0.00004))
-    cleaned = np.zeros_like(thresh)
-    for i in range(1, num_labels):
-        if stats[i, cv2.CC_STAT_AREA] >= min_area:
-            cleaned[labels == i] = 255
+    # Map each pixel once instead of rescanning the page for each ink component.
+    levels = (stats[:, cv2.CC_STAT_AREA] >= min_area).astype(np.uint8) * 255
+    levels[0] = 0  # background
+    cleaned = levels[labels]
     return cleaned, float(otsu_val), dark_on_light
 
 

@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from hanfont import __version__
 from hanfont.agent_skill import install_skill, skill_manifest, skill_text
-from hanfont.compiler import _validate_build_formats, compile_project
+from hanfont.compiler import compile_project
 from hanfont.derive import derive_font
 from hanfont.inspector import inspect_font
 from hanfont.library import get_starter_glyphs, list_starter_chars
@@ -26,7 +26,7 @@ from hanfont.stroke_templates import (
 )
 from hanfont.strokes import STROKE_DISPATCH
 from hanfont.styles import STYLE_PRESETS, FontStyle, get_preset
-from hanfont.svg_import import load_svg_file
+from hanfont.svg_import import load_svg_file, parse_viewbox
 from hanfont.sources import capture_webpage_screenshot, inspect_pdf, render_pdf_page
 from hanfont.vision import (
     detect_image_layout,
@@ -648,7 +648,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     paths, viewbox = load_svg_file(args.svg_file)
                 elif args.svg_path:
                     paths = [args.svg_path]
-                    viewbox = [float(x) for x in args.viewbox.split(",")]
+                    viewbox = parse_viewbox(args.viewbox)
                 else:
                     raise ValueError("Provide either --svg-file or --svg-path")
                 rec = GlyphRecord(
@@ -677,9 +677,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                     auto_expand=not args.no_auto_expand,
                     verify_out=args.verify_out,
                 )
+                proj.put_glyphs(detailed["records"])
                 added = []
                 for rec in detailed["records"]:
-                    proj.put_glyph(rec)
                     added.append(
                         {
                             "char": rec.char,
@@ -700,10 +700,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                 removed = proj.delete_glyph(args.char)
                 data = {"char": args.char, "deleted": removed}
             elif args.glyph_cmd == "seed":
-                added = []
-                for rec in get_starter_glyphs(args.chars):
-                    proj.put_glyph(rec)
-                    added.append(rec.char)
+                records = get_starter_glyphs(args.chars)
+                proj.put_glyphs(records)
+                added = [rec.char for rec in records]
                 data = {"added_count": len(added), "added_chars": "".join(added), "total_glyphs": len(proj.glyphs)}
             else:
                 raise ValueError(f"Unknown glyph subcommand: {args.glyph_cmd}")
@@ -713,7 +712,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         if cmd == "build":
             proj = FontProject.load(args.project_dir)
             fmts = [f.strip() for f in args.formats.split(",") if f.strip()]
-            _validate_build_formats(fmts)
             res = compile_project(proj, formats=fmts, out_dir=args.out, stem=args.stem)
             _emit({"ok": True, "command": "build", "data": res}, as_json)
             return 0
@@ -794,10 +792,15 @@ def main(argv: Optional[List[str]] = None) -> int:
                 tpl_stroke = tpl["stroke"]
                 targets = [args.char] if not args.apply_all_glyphs else sorted(proj.glyphs.keys())
                 applied = []
+                changed = []
                 total = 0
                 for ch in targets:
                     rec = proj.glyphs.get(ch)
-                    if rec is None or rec.mode != "strokes":
+                    if rec is None:
+                        if not args.apply_all_glyphs:
+                            raise ValueError(f"Glyph '{ch}' not found")
+                        continue
+                    if args.apply_all_glyphs and rec.mode != "strokes":
                         continue
                     try:
                         new_strokes, n = apply_template_to_glyph(
@@ -806,11 +809,15 @@ def main(argv: Optional[List[str]] = None) -> int:
                             all_type=args.all_type,
                         )
                     except ValueError:
+                        if not args.apply_all_glyphs:
+                            raise
                         continue  # e.g. unify mode found no matching type in this glyph
-                    rec.strokes = new_strokes
-                    proj.put_glyph(rec)
+                    if rec.strokes != new_strokes:
+                        rec.strokes = new_strokes
+                        changed.append(rec)
                     applied.append({"char": ch, "replaced": n, "stroke_count": len(new_strokes)})
                     total += n or 1
+                proj.put_glyphs(changed)
                 data = {
                     "template": args.key,
                     "mode": (
@@ -876,9 +883,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                     auto_expand=not args.no_auto_expand,
                     verify_out=args.verify_out,
                 )
+                proj.put_glyphs(detailed["records"])
                 added = []
                 for rec in detailed["records"]:
-                    proj.put_glyph(rec)
                     added.append(
                         {
                             "char": rec.char,

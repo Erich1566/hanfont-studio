@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
@@ -119,6 +120,7 @@ class FontProject:
         self.style = style
         self.glyphs: Dict[str, GlyphRecord] = glyphs or {}
         self.style_template: Optional[Dict[str, Any]] = style_template
+        self._saved_template: Optional[Dict[str, Any]] = None
         self._lock = threading.RLock()
 
     @classmethod
@@ -173,13 +175,24 @@ class FontProject:
                 gdata = json.loads(gf.read_text(encoding="utf-8"))
                 rec = GlyphRecord.from_dict(gdata)
                 glyphs[rec.char] = rec
-        return cls(root_path, meta, style, glyphs, style_template=style_tpl)
+        project = cls(root_path, meta, style, glyphs, style_template=style_tpl)
+        project._saved_template = deepcopy(style_tpl)
+        return project
 
     def save(self) -> None:
         with self._lock:
             self.root.mkdir(parents=True, exist_ok=True)
             (self.root / self.GLYPHS_DIR).mkdir(exist_ok=True)
             (self.root / self.BUILD_DIR).mkdir(exist_ok=True)
+            # Keep a snapshot so edits to nested width profiles are also detected.
+            st_file = self.root / self.STYLE_TEMPLATE_FILE
+            if self.style_template is not None:
+                if self.style_template != self._saved_template or not st_file.exists():
+                    _atomic_write_text(st_file, json.dumps(self.style_template, ensure_ascii=False, indent=2))
+                    self._saved_template = deepcopy(self.style_template)
+            elif self._saved_template is not None:
+                st_file.unlink(missing_ok=True)
+                self._saved_template = None
             payload = {
                 "schema_version": "2.0",
                 "metadata": self.metadata.to_dict(),
@@ -191,21 +204,13 @@ class FontProject:
                 self.root / self.PROJECT_FILE,
                 json.dumps(payload, ensure_ascii=False, indent=2),
             )
-            if self.style_template is not None:
-                _atomic_write_text(
-                    self.root / self.STYLE_TEMPLATE_FILE,
-                    json.dumps(self.style_template, ensure_ascii=False, indent=2),
-                )
 
     def set_style_template(self, template: Optional[Dict[str, Any]]) -> None:
         with self._lock:
             self.style_template = template
-            st_file = self.root / self.STYLE_TEMPLATE_FILE
-            if template is None:
-                if st_file.exists():
-                    st_file.unlink()
-            else:
-                _atomic_write_text(st_file, json.dumps(template, ensure_ascii=False, indent=2))
+            if template is None and self._saved_template is None:
+                # An unreadable template may have been ignored during load.
+                (self.root / self.STYLE_TEMPLATE_FILE).unlink(missing_ok=True)
             self.save()
 
     def glyph_file(self, codepoint: int) -> Path:

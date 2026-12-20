@@ -6,17 +6,45 @@ import math
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import Iterator, List, Optional, Sequence, Tuple
 
 from hanfont.strokes import Contour, Point, transform_contours
 from hanfont.styles import FontStyle
 
-_TOKEN_RE = re.compile(r"[MmLlHhVvCcQqZz]|[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?")
+_TOKEN_RE = re.compile(r"[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?|\S")
+_ARITY = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "Q": 4, "Z": 0}
 
 
 def parse_svg_path_d(d: str) -> List[Contour]:
     """Parse an SVG path `d` string into cubic/line Contour commands."""
-    tokens = _TOKEN_RE.findall(d)
+    if not isinstance(d, str) or not d.strip():
+        raise ValueError("SVG path must be a non-empty string starting with M or m")
+    tokens = []
+    after_comma = False
+    for match in _TOKEN_RE.finditer(d):
+        tok = match.group()
+        pos = match.start() + 1
+        if tok == ",":
+            if after_comma or not tokens or tokens[-1][0].isalpha():
+                raise ValueError(f"Unexpected comma in SVG path at character {pos}")
+            after_comma = True
+            continue
+        if tok.isalpha():
+            if tok.upper() not in _ARITY:
+                raise ValueError(
+                    f"Unsupported SVG path command '{tok}' at character {pos}. "
+                    "Convert to M, L, H, V, C, Q or Z (absolute or relative)."
+                )
+            if after_comma:
+                raise ValueError(f"Expected a number after comma in SVG path before '{tok}' at character {pos}")
+        elif len(tok) == 1 and tok not in "0123456789":
+            raise ValueError(f"Invalid SVG path token {tok!r} at character {pos}. Expected a command or number")
+        tokens.append((tok, pos))
+        after_comma = False
+    if after_comma:
+        raise ValueError("SVG path ends with a comma. Add a coordinate or remove the comma")
+    if tokens[0][0] not in ("M", "m"):
+        raise ValueError(f"SVG path must start with M or m followed by x y, got {tokens[0][0]!r}")
     idx = 0
     n = len(tokens)
     contours: List[Contour] = []
@@ -27,19 +55,31 @@ def parse_svg_path_d(d: str) -> List[Contour]:
 
     def next_float() -> float:
         nonlocal idx
-        val = float(tokens[idx])
+        if idx >= n or tokens[idx][0].isalpha():
+            found = "end of path" if idx >= n else f"'{tokens[idx][0]}' at character {tokens[idx][1]}"
+            count = _ARITY[cmd.upper()]
+            raise ValueError(
+                f"SVG path command '{cmd}' at character {pos} requires {count} number{'s' if count > 1 else ''}, "
+                f"got {idx - start} before {found}"
+            )
+        token, location = tokens[idx]
+        val = float(token)
+        if not math.isfinite(val):
+            raise ValueError(f"SVG path command '{cmd}' needs a finite number at character {location}")
         idx += 1
         return val
 
-    def is_cmd(tok: str) -> bool:
-        return len(tok) == 1 and tok.isalpha()
-
     while idx < n:
-        if is_cmd(tokens[idx]):
-            cmd = tokens[idx]
+        tok, pos = tokens[idx]
+        if tok.isalpha():
+            cmd = tok
             idx += 1
         elif not cmd:
-            break
+            raise ValueError(f"Unexpected number after Z in SVG path at character {pos}. Start a subpath with M")
+        start = idx
+        if not current and cmd.upper() not in ("M", "Z"):
+            # A drawing command after Z starts again at the closed subpath's origin.
+            current = [("M", [(cx, cy)])]
 
         if cmd in ("M", "m"):
             x, y = next_float(), next_float()
@@ -90,13 +130,12 @@ def parse_svg_path_d(d: str) -> List[Contour]:
             current.append(("C", [c1, c2, (x, y)]))
             cx, cy = x, y
         elif cmd in ("Z", "z"):
-            current.append(("Z", []))
-            contours.append(current)
-            current = []
+            if current:
+                current.append(("Z", []))
+                contours.append(current)
+                current = []
             cx, cy = sx, sy
             cmd = ""
-        else:
-            raise ValueError(f"Unsupported SVG path command: {cmd}")
 
     if current:
         current.append(("Z", []))
@@ -104,18 +143,43 @@ def parse_svg_path_d(d: str) -> List[Contour]:
     return contours
 
 
+def _parse_paths(paths: Sequence[str]) -> Iterator[List[Contour]]:
+    if not paths or isinstance(paths, str):
+        raise ValueError("Provide a non-empty list of SVG path strings in svg_paths")
+    for index, d in enumerate(paths, 1):
+        try:
+            yield parse_svg_path_d(d)
+        except ValueError as exc:
+            raise ValueError(f"Path #{index}: {exc}") from exc
+
+
+def parse_viewbox(value: str | Sequence[float]) -> List[float]:
+    """Validate the same coordinate system for file, CLI and Studio imports."""
+    if isinstance(value, str):
+        value = re.split(r"[\s,]+", value.strip())
+    try:
+        box = [float(v) for v in value]
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("SVG viewBox requires four numbers (x, y, width, height)") from exc
+    if len(box) != 4 or not all(math.isfinite(v) for v in box) or min(box[2:]) <= 0:
+        raise ValueError("SVG viewBox requires four finite numbers (x, y, width, height) with positive width and height")
+    return box
+
+
 def load_svg_file(svg_path: Path | str) -> Tuple[List[str], List[float]]:
     """Extract all `<path d='...'>` strings and viewBox from an SVG file."""
-    tree = ET.parse(str(svg_path))
-    root = tree.getroot()
+    try:
+        root = ET.parse(str(svg_path)).getroot()
+    except ET.ParseError as exc:
+        raise ValueError(f"Invalid SVG XML in {svg_path}: {exc}") from exc
     vb_raw = root.attrib.get("viewBox")
-    if vb_raw:
-        parts = [float(p) for p in re.split(r"[\s,]+", vb_raw.strip()) if p]
-        viewbox = parts[:4] if len(parts) >= 4 else [0.0, 0.0, 1000.0, 1000.0]
-    else:
-        w = float(re.sub(r"[^0-9.]", "", root.attrib.get("width", "1000")) or 1000)
-        h = float(re.sub(r"[^0-9.]", "", root.attrib.get("height", "1000")) or 1000)
-        viewbox = [0.0, 0.0, w, h]
+    if vb_raw is None:
+        w, h = (re.sub(r"[a-zA-Z%]+$", "", root.get(attr, "1000").strip()) for attr in ("width", "height"))
+        vb_raw = f"0 0 {w} {h}"
+    try:
+        viewbox = parse_viewbox(vb_raw)
+    except ValueError as exc:
+        raise ValueError(f"{svg_path}: {exc}") from exc
 
     paths: List[str] = []
     for elem in root.iter():
@@ -125,7 +189,7 @@ def load_svg_file(svg_path: Path | str) -> Tuple[List[str], List[float]]:
             if d:
                 paths.append(d)
     if not paths:
-        raise ValueError(f"No <path d='...'> elements found in {svg_path}")
+        raise ValueError(f"No <path d='...'> elements found in {svg_path}. Convert shapes and text to paths first")
     return paths, viewbox
 
 
@@ -302,7 +366,7 @@ def svg_paths_to_design_rings(
 ) -> List[List[Point]]:
     """Extract high-fidelity editable polygon rings from svg path strings in the 1000x1000
     design grid (before style transform). One ring per closed sub-path."""
-    vx, vy, vw, vh = (float(viewbox[0]), float(viewbox[1]), float(viewbox[2]), float(viewbox[3]))
+    vx, vy, vw, vh = parse_viewbox(viewbox)
     scale = min(1000.0 / max(vw, 1e-3), 1000.0 / max(vh, 1e-3))
     ox = (1000.0 - vw * scale) * 0.5
     oy = (1000.0 - vh * scale) * 0.5
@@ -311,8 +375,8 @@ def svg_paths_to_design_rings(
         return ((p[0] - vx) * scale + ox, (p[1] - vy) * scale + oy)
 
     rings: List[List[Point]] = []
-    for d in svg_paths:
-        for contour in parse_svg_path_d(d):
+    for contours in _parse_paths(svg_paths):
+        for contour in contours:
             pts: List[Point] = []
             for op, cps in contour:
                 if op in ("M", "L"):
@@ -353,7 +417,7 @@ def svg_paths_to_contours(
     ascender: float = 880.0,
 ) -> List[Contour]:
     """Normalize SVG paths from `viewbox` into 1000x1000 design grid or Font UPM."""
-    vx, vy, vw, vh = (float(viewbox[0]), float(viewbox[1]), float(viewbox[2]), float(viewbox[3]))
+    vx, vy, vw, vh = parse_viewbox(viewbox)
     scale = min(advance_width / max(vw, 1e-3), 1000.0 / max(vh, 1e-3))
     ox = (advance_width - vw * scale) * 0.5
     oy = (1000.0 - vh * scale) * 0.5
@@ -362,8 +426,8 @@ def svg_paths_to_contours(
         return ((p[0] - vx) * scale + ox, (p[1] - vy) * scale + oy)
 
     mapped: List[Contour] = []
-    for d in svg_paths:
-        for contour in parse_svg_path_d(d):
+    for contours in _parse_paths(svg_paths):
+        for contour in contours:
             nc: Contour = [(op, [map_pt(p) for p in pts]) for op, pts in contour]
             mapped.append(nc)
 
