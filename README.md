@@ -4,7 +4,7 @@
 
 **本地智能中文字体设计系统 · 让普通人也能做出出版级中文字库，让 AI Agent 原生驱动造字流水线**
 
-[![Version](https://img.shields.io/badge/release-v1.2.0-b83b2a?style=flat-square)](https://github.com/Erich1566/hanfont-studio/releases)
+[![Version](https://img.shields.io/badge/release-v1.2.2-b83b2a?style=flat-square)](https://github.com/Erich1566/hanfont-studio/releases)
 [![Build Windows EXE](https://img.shields.io/github/actions/workflow/status/Erich1566/hanfont-studio/build-exe.yml?label=Windows%20EXE&style=flat-square)](https://github.com/Erich1566/hanfont-studio/actions/workflows/build-exe.yml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-1f6f6d?style=flat-square)](https://www.python.org/)
 [![Formats](https://img.shields.io/badge/output-TTF%20%7C%20OTF%20%7C%20WOFF2-2c2a27?style=flat-square)](#-字体编译与底字派生)
@@ -20,7 +20,11 @@
 
 ---
 
-## 🆕 v1.2.0 更新说明
+## 🆕 v1.2.2 更新说明
+
+新增字体质量审计层：`hanfont inspect --audit` 输出五项检查报告（空白字形、退化轮廓、字宽溢出、光学灰度分档、多字号渲染零空白），`--strict` 作为发版质量闸门，不达标非零退出，阈值可调。
+
+## v1.2.0 更新说明
 
 本次 `v1.2.0` 围绕 **「矢量化轮廓沉淀为基础笔画模板」** 与 **「添加笔画自定义节点数精雕」** 两大核心创作能力升级，并同步巩固了古籍 PDF 识别与切字体验：
 
