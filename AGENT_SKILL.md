@@ -67,6 +67,19 @@
    hanfont --json inspect ./my_font/dist/HanSong-Regular.ttf
    ```
 
+   **可选字形审计与交付闸门**
+
+   ```bash
+   hanfont --json inspect ./my_font/dist/HanSong-Regular.ttf --audit
+   hanfont --json inspect ./my_font/dist/HanSong-Regular.ttf --strict --min-contour-area 0.000004 --max-gray-cv 0.65
+   ```
+
+   - 普通 `inspect` 保持元数据检查。上述任一新参数都会启用审计。读取 `data.audit.passed` 和 `data.audit.checks`。仅 `--strict` 在检查失败时返回退出码 1、`ok=false` 并保留完整报告。执行错误另见 `error`。
+   - 按最佳 Unicode cmap 的码位计数，豁免空格、控制符、变体选择符等。检查空轮廓、少于 3 个不同点、零宽高、未闭合或面积低于 0.000004 em² 的轮廓。左右各允许超出字宽 0.02 em。各项 `count` 为问题码位总数，`issues` 默认最多 30 条，余项由 `truncated` 标记。
+   - 灰度取非空且无退化轮廓的字形有向面积之和的绝对值除以 UPM²。按 15% 和 30% 分疏、中、密，查看各档与整体均值、总体标准差和变异系数 CV。整体 CV 超过 0.65 时失败，并列出相对均值偏差超过阈值的字。重叠笔画可能重复计量，混合文字需按项目调整阈值。
+   - Pillow 在 24、48、96 px 等距抽查最多 64 个码位。渲染不可用时看 `skipped` 的原因。灰度样本不足 5 个或均值为零时标记 `insufficient`。这两种状态不触发严格失败，交付时需单独复核。
+
+
 ---
 
 ### SOP-2：从网页 URL 提取风格或批量取字

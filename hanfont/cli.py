@@ -16,7 +16,7 @@ from hanfont.inspector import inspect_font
 from hanfont.library import get_starter_glyphs, list_starter_chars
 from hanfont.preview import glyph_to_svg_path_design, render_specimen_png, render_specimen_svg
 from hanfont.project import FontProject, GlyphRecord
-from hanfont.server import serve_studio
+from hanfont.audit import AuditConfig, audit_font
 from hanfont.stroke_templates import (
     apply_template_to_glyph,
     delete_user_template,
@@ -27,13 +27,31 @@ from hanfont.stroke_templates import (
 from hanfont.strokes import STROKE_DISPATCH
 from hanfont.styles import STYLE_PRESETS, FontStyle, get_preset
 from hanfont.svg_import import load_svg_file, parse_viewbox
-from hanfont.sources import capture_webpage_screenshot, inspect_pdf, render_pdf_page
-from hanfont.vision import (
-    detect_image_layout,
-    extract_master_from_image,
-    trace_glyphs_from_image_detailed,
-)
 
+
+def render_pdf_page(*args, **kwargs):
+    # Pillow is optional for inspect, including the rendering probe.
+    from hanfont.sources import render_pdf_page as render
+    return render(*args, **kwargs)
+
+
+def trace_glyphs_from_image_detailed(*args, **kwargs):
+    # Keep OpenCV out of metadata and outline-only commands.
+    from hanfont.vision import trace_glyphs_from_image_detailed as trace
+    return trace(*args, **kwargs)
+
+
+def _print_audit(report):
+    print("Font audit", "PASS" if report["passed"] else "FAIL")
+    for name, check in report["checks"].items():
+        print(f"  {name}  {check['status']}  {check['count']}/{check['checked']} flagged")
+        if "reason" in check:
+            print("    ", check["reason"])
+        if name == "gray":
+            stats = check["overall"]
+            print(f"     mean ink={stats['mean']}  CV={stats['cv']}")
+        for issue in check["issues"][:3]:
+            print("    ", issue["codepoint"], issue["char"], ", ".join(issue["reasons"]))
 
 
 def _parse_crop_arg(crop_str: Optional[str]) -> Optional[List[int]]:
@@ -146,8 +164,8 @@ def _agent_schema() -> Dict[str, Any]:
             },
             {
                 "name": "inspect",
-                "usage": "hanfont --json inspect <font_file>",
-                "description": "Inspect tables, metrics, names, and CJK Unicode coverage of any TTF/OTF/WOFF2 file.",
+                "usage": "hanfont --json inspect <font_file> [--audit] [--strict] [--min-contour-area EM2] [--max-gray-cv CV]",
+                "description": "Inspect tables, metrics, names, and CJK Unicode coverage of any TTF/OTF/WOFF2 file. Audit outlines, ink and rendering with --audit. --strict implies audit and returns 1 with ok=false and data.audit on failure.",
             },
             {
                 "name": "serve",
@@ -373,6 +391,11 @@ def build_parser() -> argparse.ArgumentParser:
     # inspect
     p_ins = sub.add_parser("inspect", help="Inspect a compiled TTF/OTF/WOFF2 font file")
     p_ins.add_argument("font_file")
+    p_ins.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+    p_ins.add_argument("--audit", action="store_true", help="Check outlines, ink and rendering")
+    p_ins.add_argument("--strict", action="store_true", help="Run audit and exit 1 on failed checks")
+    p_ins.add_argument("--min-contour-area", type=float, help="Audit minimum area in em² (default 0.000004)")
+    p_ins.add_argument("--max-gray-cv", type=float, help="Audit maximum ink CV (default 0.65)")
 
     # serve
     p_srv = sub.add_parser("serve", help="Start local interactive HanFont Web Studio")
@@ -549,6 +572,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 0
 
         if cmd == "master":
+            from hanfont.vision import extract_master_from_image
             proj = FontProject.load(args.project_dir)
             if args.master_cmd == "from-image":
                 analysis = extract_master_from_image(
@@ -750,10 +774,23 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         if cmd == "inspect":
             res = inspect_font(args.font_file)
-            _emit({"ok": True, "command": "inspect", "data": res}, as_json)
-            return 0
+            ok = True
+            if args.audit or args.strict or args.min_contour_area is not None or args.max_gray_cv is not None:
+                cfg = AuditConfig(
+                    min_area=AuditConfig.min_area if args.min_contour_area is None else args.min_contour_area,
+                    max_gray_cv=AuditConfig.max_gray_cv if args.max_gray_cv is None else args.max_gray_cv,
+                )
+                report = audit_font(args.font_file, cfg)
+                res["audit"] = report
+                ok = report["passed"] or not args.strict
+                if not as_json:
+                    _print_audit(report)
+                    return 0 if ok else 1
+            _emit({"ok": ok, "command": "inspect", "data": res}, as_json)
+            return 0 if ok else 1
 
         if cmd == "serve":
+            from hanfont.server import serve_studio
             serve_studio(args.project_dir, host=args.host, port=args.port)
             return 0
 
@@ -834,6 +871,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 0
 
         if cmd == "pdf":
+            from hanfont.sources import inspect_pdf
+            from hanfont.vision import detect_image_layout, extract_master_from_image
             if args.pdf_cmd == "info":
                 data = inspect_pdf(pdf_path=args.pdf_path)
             elif args.pdf_cmd == "render":
@@ -949,6 +988,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         if cmd == "web":
             if args.web_cmd == "capture":
+                from hanfont.sources import capture_webpage_screenshot
                 cap = capture_webpage_screenshot(
                     url=args.url,
                     width=args.width,
