@@ -169,3 +169,18 @@
 - [ ] 所有 PDF/多列取字任务均优先按列（`--columns`）多字同步提取，且 `completeness.all_ok == true`（或已对异常框通过 `--boxes-json` 修正并复核 `verify_path`）。
 - [ ] 已执行 `hanfont --json build` 编译目标格式（TTF / OTF / WOFF2）且无报错。
 - [ ] 已执行 `hanfont --json inspect` 核实最终字库包含全部目标汉字且元数据完整。
+
+## 部件试拼（原型）
+
+在新的空工程中复现 100 字宋体试验。结构表由本项目手写，见 `hanfont/compose.py` 的 `RECIPES`，没有外部 IDS 依赖。
+
+```bash
+hanfont --json init build/trial --name Trial --zh-name 试拼 --preset songti
+hanfont --json glyph compose build/trial
+hanfont --json build build/trial --formats ttf --out build --stem compose
+hanfont --json inspect build/compose.ttf --audit --strict
+```
+
+可给 `glyph compose` 加 `--chars 休宋湖意回` 只试拼指定字。重复字符去重，已有字跳过，清单外字符会在写入前报错。结果可逐笔编辑。严格审计无法判定字形正误、粘连或重心，仍需看样张。
+
+Python 可用 `from hanfont.compose import Composer, Component, compose`。调用 `compose("森")` 得到 GlyphRecord。自定义时用 `engine = Composer()`，以 `engine.register("甲", Component(strokes))` 注册参数笔画，再调用 `engine.compose("押", "⿰扌甲")`。支持嵌套 ⿰、⿱、⿲、⿳、⿴，全包围外框需用 frame 角色并把封口横放在最后。

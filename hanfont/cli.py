@@ -143,6 +143,11 @@ def _agent_schema() -> Dict[str, Any]:
                 "description": "Segment and trace Chinese character(s) from an image into smooth cubic Bézier vector glyphs in the project.",
             },
             {
+                "name": "glyph compose",
+                "usage": "hanfont --json glyph compose <project_dir> [--chars 休宋湖意回]",
+                "description": "Add missing editable glyphs from the 100 local composition recipes.",
+            },
+            {
                 "name": "glyph list|get|delete|seed",
                 "usage": "hanfont --json glyph list <project_dir>",
                 "description": "List, inspect, delete, or seed starter Chinese glyphs.",
@@ -357,6 +362,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_gs = g_sub.add_parser("seed", help="Seed built-in starter Chinese glyphs")
     p_gs.add_argument("project_dir")
     p_gs.add_argument("--chars", help="Optional subset of starter characters to add")
+
+    p_gc = g_sub.add_parser("compose", help="Compose missing glyphs from local recipes")
+    p_gc.add_argument("project_dir")
+    p_gc.add_argument("--chars", help="Subset of trial characters (default all 100)")
 
     # build
     p_build = sub.add_parser("build", help="Compile project to TTF, OTF, and/or WOFF2")
@@ -723,6 +732,18 @@ def main(argv: Optional[List[str]] = None) -> int:
             elif args.glyph_cmd == "delete":
                 removed = proj.delete_glyph(args.char)
                 data = {"char": args.char, "deleted": removed}
+            elif args.glyph_cmd == "compose":
+                from hanfont.compose import RECIPES, compose
+
+                chars = dict.fromkeys(RECIPES if args.chars is None else args.chars)
+                unknown = "".join(c for c in chars if c not in RECIPES)
+                if unknown or not chars:
+                    raise ValueError(f"Expected trial characters, unknown: {unknown!r}")
+                added = "".join(c for c in chars if c not in proj.glyphs)
+                if added:
+                    proj.put_glyphs([compose(c) for c in added])
+                data = {"added_count": len(added), "added_chars": added,
+                        "skipped_count": len(chars) - len(added), "total_glyphs": len(proj.glyphs)}
             elif args.glyph_cmd == "seed":
                 records = get_starter_glyphs(args.chars)
                 proj.put_glyphs(records)
