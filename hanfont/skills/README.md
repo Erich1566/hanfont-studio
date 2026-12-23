@@ -4,7 +4,7 @@
 
 **本地智能中文字体设计系统 · 让普通人也能做出出版级中文字库，让 AI Agent 原生驱动造字流水线**
 
-[![Version](https://img.shields.io/badge/release-v1.2.2-b83b2a?style=flat-square)](https://github.com/Erich1566/hanfont-studio/releases)
+[![Version](https://img.shields.io/badge/release-v1.2.3-b83b2a?style=flat-square)](https://github.com/Erich1566/hanfont-studio/releases)
 [![Build Windows EXE](https://img.shields.io/github/actions/workflow/status/Erich1566/hanfont-studio/build-exe.yml?label=Windows%20EXE&style=flat-square)](https://github.com/Erich1566/hanfont-studio/actions/workflows/build-exe.yml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-1f6f6d?style=flat-square)](https://www.python.org/)
 [![Formats](https://img.shields.io/badge/output-TTF%20%7C%20OTF%20%7C%20WOFF2-2c2a27?style=flat-square)](#-字体编译与底字派生)

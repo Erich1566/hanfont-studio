@@ -438,7 +438,7 @@ class TestHanFontV1(unittest.TestCase):
             np.testing.assert_array_equal(points.max(axis=0), [high, high])
 
     def test_version_and_presets(self) -> None:
-        self.assertEqual(__version__, "1.2.2")
+        self.assertEqual(__version__, "1.2.3")
         self.assertEqual(len(STYLE_PRESETS), 6)
         heiti = get_preset("heiti")
         songti = get_preset("songti")
@@ -567,7 +567,7 @@ class TestHanFontV1(unittest.TestCase):
                 with urlopen(f"http://127.0.0.1:{port}/api/project") as r:
                     data = json.loads(r.read().decode("utf-8"))
                     self.assertTrue(data["ok"])
-                    self.assertEqual(data["version"], "1.2.2")
+                    self.assertEqual(data["version"], "1.2.3")
                     self.assertEqual(len(data["glyphs"]), 4)
 
                 with urlopen(f"http://127.0.0.1:{port}/api/specimen-paths?text=%E6%B0%B8%E6%98%8E") as r:

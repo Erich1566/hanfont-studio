@@ -4,7 +4,7 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 echo ========================================================
-echo   HanFont Studio v1.2.2 - Windows Single EXE Builder
+echo   HanFont Studio v1.2.3 - Windows Single EXE Builder
 echo   Workdir: %cd%
 echo ========================================================
 echo.
@@ -56,5 +56,5 @@ if errorlevel 1 (
 
 echo.
 echo [4/4] Done! Output: dist\hanfont.exe
-echo Double-click dist\hanfont.exe to launch HanFont Studio v1.2.2.
+echo Double-click dist\hanfont.exe to launch HanFont Studio v1.2.3.
 pause
