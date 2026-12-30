@@ -1,0 +1,1900 @@
+{
+  "environment": {
+    "shapely": "2.2.0",
+    "Pillow": "10.2.0",
+    "fonttools": "4.69.1",
+    "python": "3.12.3",
+    "freetype": "2.13.2",
+    "SOURCE_DATE_EPOCH": "1700000000"
+  },
+  "threshold": 20,
+  "before": {
+    "songti": {
+      "complete": true,
+      "coverage": {
+        "schema": "hanfont.coverage.v1",
+        "font_sha256": "74a2e214b9571ff6aacac4a509e9b817000782ce62ac844119f0696de391eab0",
+        "target_sha256": "bc9e09cf4cc408bdc9cc06c829542fad667758578f74e9dd6d53a45f7bfe1450",
+        "required": 100,
+        "mapped": 100,
+        "complete": true,
+        "missing": []
+      },
+      "audit": {
+        "passed": true,
+        "exempt": 0,
+        "checks": {
+          "blank": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_contours": 1
+            }
+          },
+          "degenerate": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_area_em2": 4e-06,
+              "min_distinct_points": 3,
+              "min_extent_exclusive": 0
+            }
+          },
+          "overflow": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "side_margin_em": 0.02
+            }
+          },
+          "gray": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "max_cv": 0.65,
+              "min_samples": 5,
+              "bands": [
+                0.15,
+                0.3
+              ]
+            },
+            "overall": {
+              "n": 100,
+              "mean": 0.16270192,
+              "stddev": 0.03273706049393561,
+              "cv": 0.20120881483104572
+            },
+            "groups": {
+              "sparse": {
+                "n": 36,
+                "mean": 0.1290041388888889,
+                "stddev": 0.013654333442482194,
+                "cv": 0.10584415011864584
+              },
+              "medium": {
+                "n": 64,
+                "mean": 0.181656921875,
+                "stddev": 0.023909168279595622,
+                "cv": 0.13161716070498963
+              },
+              "dense": {
+                "n": 0,
+                "mean": null,
+                "stddev": null,
+                "cv": null
+              }
+            }
+          },
+          "render": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "sizes": [
+                24,
+                48,
+                96
+              ],
+              "sample_limit": 100,
+              "min_nonzero_pixels": 1
+            }
+          }
+        }
+      },
+      "min_gap": 0.0,
+      "touching": "岩",
+      "below_threshold": {
+        "泊": 13.132,
+        "油": 14.711,
+        "泪": 17.602,
+        "品": 8.422,
+        "晶": 11.558,
+        "岩": 0.0,
+        "湘": 13.547,
+        "回": 13.22,
+        "围": 7.64
+      },
+      "raster_mismatches": {
+        "24": {
+          "湖": {
+            "expected": [
+              5,
+              3
+            ],
+            "actual": [
+              3,
+              3
+            ]
+          },
+          "品": {
+            "expected": [
+              3,
+              3
+            ],
+            "actual": [
+              2,
+              3
+            ]
+          },
+          "岩": {
+            "expected": [
+              2,
+              1
+            ],
+            "actual": [
+              1,
+              1
+            ]
+          }
+        },
+        "48": {
+          "晶": {
+            "expected": [
+              3,
+              6
+            ],
+            "actual": [
+              2,
+              6
+            ]
+          },
+          "品": {
+            "expected": [
+              3,
+              3
+            ],
+            "actual": [
+              2,
+              3
+            ]
+          },
+          "岩": {
+            "expected": [
+              2,
+              1
+            ],
+            "actual": [
+              1,
+              1
+            ]
+          }
+        },
+        "96": {
+          "岩": {
+            "expected": [
+              2,
+              1
+            ],
+            "actual": [
+              1,
+              1
+            ]
+          }
+        }
+      },
+      "hook_px": {
+        "24": {
+          "朋L": 0,
+          "朋R": 0,
+          "肝L": -1,
+          "肚L": -1,
+          "肤L": 0,
+          "湖R": -1
+        },
+        "48": {
+          "朋L": 0,
+          "朋R": 0,
+          "肝L": 0,
+          "肚L": 0,
+          "肤L": 0,
+          "湖R": 0
+        },
+        "96": {
+          "朋L": 0,
+          "朋R": 0,
+          "肝L": 0,
+          "肚L": 0,
+          "肤L": 0,
+          "湖R": 0
+        }
+      }
+    },
+    "heiti": {
+      "complete": false,
+      "coverage": {
+        "schema": "hanfont.coverage.v1",
+        "font_sha256": "aab2830d454326a2b94aa704a711c78c1c559342e5f946887a01f08d332ab128",
+        "target_sha256": "bc9e09cf4cc408bdc9cc06c829542fad667758578f74e9dd6d53a45f7bfe1450",
+        "required": 100,
+        "mapped": 100,
+        "complete": true,
+        "missing": []
+      },
+      "audit": {
+        "passed": false,
+        "exempt": 0,
+        "checks": {
+          "blank": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_contours": 1
+            }
+          },
+          "degenerate": {
+            "status": "fail",
+            "checked": 100,
+            "count": 1,
+            "issues": [
+              {
+                "codepoint": "U+68EE",
+                "char": "森",
+                "reasons": [
+                  "tiny_area",
+                  "too_few_points",
+                  "zero_height"
+                ]
+              }
+            ],
+            "truncated": false,
+            "thresholds": {
+              "min_area_em2": 4e-06,
+              "min_distinct_points": 3,
+              "min_extent_exclusive": 0
+            }
+          },
+          "overflow": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "side_margin_em": 0.02
+            }
+          },
+          "gray": {
+            "status": "pass",
+            "checked": 99,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "max_cv": 0.65,
+              "min_samples": 5,
+              "bands": [
+                0.15,
+                0.3
+              ]
+            },
+            "overall": {
+              "n": 99,
+              "mean": 0.21618023232323233,
+              "stddev": 0.04624764746445521,
+              "cv": 0.21393097309334835
+            },
+            "groups": {
+              "sparse": {
+                "n": 6,
+                "mean": 0.13881741666666667,
+                "stddev": 0.0067207657327660415,
+                "cv": 0.04841442734022478
+              },
+              "medium": {
+                "n": 88,
+                "mean": 0.21574228977272727,
+                "stddev": 0.03765606457470164,
+                "cv": 0.1745418787126541
+              },
+              "dense": {
+                "n": 5,
+                "mean": 0.3167234,
+                "stddev": 0.006646967176088637,
+                "cv": 0.02098666273501938
+              }
+            }
+          },
+          "render": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "sizes": [
+                24,
+                48,
+                96
+              ],
+              "sample_limit": 100,
+              "min_nonzero_pixels": 1
+            }
+          }
+        }
+      },
+      "min_gap": 14.87,
+      "touching": "",
+      "below_threshold": {
+        "暗": 19.501,
+        "音": 14.87
+      },
+      "raster_mismatches": {
+        "24": {
+          "湖": {
+            "expected": [
+              5,
+              3
+            ],
+            "actual": [
+              3,
+              3
+            ]
+          },
+          "品": {
+            "expected": [
+              3,
+              3
+            ],
+            "actual": [
+              2,
+              3
+            ]
+          },
+          "岩": {
+            "expected": [
+              2,
+              1
+            ],
+            "actual": [
+              1,
+              1
+            ]
+          }
+        },
+        "48": {},
+        "96": {}
+      }
+    },
+    "yuanti": {
+      "complete": true,
+      "coverage": {
+        "schema": "hanfont.coverage.v1",
+        "font_sha256": "1efd60c706c26ee0c9a267d60bd6545b92df0794dee7a9beb5e537293361ab04",
+        "target_sha256": "bc9e09cf4cc408bdc9cc06c829542fad667758578f74e9dd6d53a45f7bfe1450",
+        "required": 100,
+        "mapped": 100,
+        "complete": true,
+        "missing": []
+      },
+      "audit": {
+        "passed": true,
+        "exempt": 0,
+        "checks": {
+          "blank": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_contours": 1
+            }
+          },
+          "degenerate": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_area_em2": 4e-06,
+              "min_distinct_points": 3,
+              "min_extent_exclusive": 0
+            }
+          },
+          "overflow": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "side_margin_em": 0.02
+            }
+          },
+          "gray": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "max_cv": 0.65,
+              "min_samples": 5,
+              "bands": [
+                0.15,
+                0.3
+              ]
+            },
+            "overall": {
+              "n": 100,
+              "mean": 0.203262205,
+              "stddev": 0.03892660171798298,
+              "cv": 0.19150929568034045
+            },
+            "groups": {
+              "sparse": {
+                "n": 10,
+                "mean": 0.13867065,
+                "stddev": 0.008552191438602157,
+                "cv": 0.06167268588271676
+              },
+              "medium": {
+                "n": 89,
+                "mean": 0.2094290393258427,
+                "stddev": 0.03288885377879997,
+                "cv": 0.15704056077738796
+              },
+              "dense": {
+                "n": 1,
+                "mean": 0.3003295,
+                "stddev": null,
+                "cv": null
+              }
+            }
+          },
+          "render": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "sizes": [
+                24,
+                48,
+                96
+              ],
+              "sample_limit": 100,
+              "min_nonzero_pixels": 1
+            }
+          }
+        }
+      },
+      "min_gap": 0.796,
+      "touching": "",
+      "below_threshold": {
+        "们": 10.762,
+        "挂": 4.26,
+        "诗": 6.783,
+        "唱": 13.587,
+        "哇": 4.26,
+        "暗": 19.304,
+        "昌": 9.84,
+        "早": 19.32,
+        "音": 14.75,
+        "旦": 18.78,
+        "杏": 6.95,
+        "呆": 17.78,
+        "尖": 7.346,
+        "尘": 0.796,
+        "宁": 13.258,
+        "苗": 14.08,
+        "苹": 11.11,
+        "岩": 7.34,
+        "湘": 18.097,
+        "草": 19.32
+      },
+      "raster_mismatches": {
+        "24": {
+          "湖": {
+            "expected": [
+              5,
+              3
+            ],
+            "actual": [
+              3,
+              3
+            ]
+          },
+          "岩": {
+            "expected": [
+              2,
+              1
+            ],
+            "actual": [
+              1,
+              1
+            ]
+          }
+        },
+        "48": {},
+        "96": {}
+      }
+    },
+    "fangsong": {
+      "complete": true,
+      "coverage": {
+        "schema": "hanfont.coverage.v1",
+        "font_sha256": "127fab04756ab1092b0bd2d92384b2b9b89d3e5bca0fbb1115611495dda99e85",
+        "target_sha256": "bc9e09cf4cc408bdc9cc06c829542fad667758578f74e9dd6d53a45f7bfe1450",
+        "required": 100,
+        "mapped": 100,
+        "complete": true,
+        "missing": []
+      },
+      "audit": {
+        "passed": true,
+        "exempt": 0,
+        "checks": {
+          "blank": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_contours": 1
+            }
+          },
+          "degenerate": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_area_em2": 4e-06,
+              "min_distinct_points": 3,
+              "min_extent_exclusive": 0
+            }
+          },
+          "overflow": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "side_margin_em": 0.02
+            }
+          },
+          "gray": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "max_cv": 0.65,
+              "min_samples": 5,
+              "bands": [
+                0.15,
+                0.3
+              ]
+            },
+            "overall": {
+              "n": 100,
+              "mean": 0.122640335,
+              "stddev": 0.026062475466852243,
+              "cv": 0.21251145038744587
+            },
+            "groups": {
+              "sparse": {
+                "n": 84,
+                "mean": 0.1144324880952381,
+                "stddev": 0.01904046483369541,
+                "cv": 0.16639037698672346
+              },
+              "medium": {
+                "n": 16,
+                "mean": 0.16573153125,
+                "stddev": 0.011465620564142978,
+                "cv": 0.06918188999803244
+              },
+              "dense": {
+                "n": 0,
+                "mean": null,
+                "stddev": null,
+                "cv": null
+              }
+            }
+          },
+          "render": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "sizes": [
+                24,
+                48,
+                96
+              ],
+              "sample_limit": 100,
+              "min_nonzero_pixels": 1
+            }
+          }
+        }
+      },
+      "min_gap": 10.929,
+      "touching": "",
+      "below_threshold": {
+        "岩": 10.929
+      },
+      "raster_mismatches": {
+        "24": {
+          "湖": {
+            "expected": [
+              5,
+              3
+            ],
+            "actual": [
+              2,
+              2
+            ]
+          },
+          "朋": {
+            "expected": [
+              2,
+              4
+            ],
+            "actual": [
+              2,
+              3
+            ]
+          },
+          "泪": {
+            "expected": [
+              4,
+              3
+            ],
+            "actual": [
+              3,
+              3
+            ]
+          }
+        },
+        "48": {},
+        "96": {}
+      }
+    },
+    "kaishu": {
+      "complete": true,
+      "coverage": {
+        "schema": "hanfont.coverage.v1",
+        "font_sha256": "5e194a51a15616d789af7062b6fa526f3178f053f803e08e9b401da3ce56f339",
+        "target_sha256": "bc9e09cf4cc408bdc9cc06c829542fad667758578f74e9dd6d53a45f7bfe1450",
+        "required": 100,
+        "mapped": 100,
+        "complete": true,
+        "missing": []
+      },
+      "audit": {
+        "passed": true,
+        "exempt": 0,
+        "checks": {
+          "blank": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_contours": 1
+            }
+          },
+          "degenerate": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_area_em2": 4e-06,
+              "min_distinct_points": 3,
+              "min_extent_exclusive": 0
+            }
+          },
+          "overflow": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "side_margin_em": 0.02
+            }
+          },
+          "gray": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "max_cv": 0.65,
+              "min_samples": 5,
+              "bands": [
+                0.15,
+                0.3
+              ]
+            },
+            "overall": {
+              "n": 100,
+              "mean": 0.150433485,
+              "stddev": 0.030142807374351762,
+              "cv": 0.20037299125491748
+            },
+            "groups": {
+              "sparse": {
+                "n": 49,
+                "mean": 0.12658125510204082,
+                "stddev": 0.016896050990775395,
+                "cv": 0.13347988197111016
+              },
+              "medium": {
+                "n": 51,
+                "mean": 0.17335033333333333,
+                "stddev": 0.020867809776056356,
+                "cv": 0.12037940380495195
+              },
+              "dense": {
+                "n": 0,
+                "mean": null,
+                "stddev": null,
+                "cv": null
+              }
+            }
+          },
+          "render": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "sizes": [
+                24,
+                48,
+                96
+              ],
+              "sample_limit": 100,
+              "min_nonzero_pixels": 1
+            }
+          }
+        }
+      },
+      "min_gap": 6.279,
+      "touching": "",
+      "below_threshold": {
+        "泊": 10.975,
+        "油": 12.946,
+        "泪": 19.952,
+        "宁": 14.826,
+        "品": 11.07,
+        "晶": 13.372,
+        "岩": 6.279,
+        "围": 16.56
+      },
+      "raster_mismatches": {
+        "24": {
+          "湖": {
+            "expected": [
+              5,
+              3
+            ],
+            "actual": [
+              3,
+              3
+            ]
+          },
+          "晶": {
+            "expected": [
+              3,
+              6
+            ],
+            "actual": [
+              2,
+              6
+            ]
+          },
+          "品": {
+            "expected": [
+              3,
+              3
+            ],
+            "actual": [
+              2,
+              3
+            ]
+          },
+          "岩": {
+            "expected": [
+              2,
+              1
+            ],
+            "actual": [
+              1,
+              1
+            ]
+          }
+        },
+        "48": {},
+        "96": {
+          "品": {
+            "expected": [
+              3,
+              3
+            ],
+            "actual": [
+              2,
+              3
+            ]
+          },
+          "岩": {
+            "expected": [
+              2,
+              1
+            ],
+            "actual": [
+              1,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "diaoban": {
+      "complete": true,
+      "coverage": {
+        "schema": "hanfont.coverage.v1",
+        "font_sha256": "537a513bd6dc8acb4b1398b1dbc4ed10ff47264e9c1b9665cce37ebf804902ca",
+        "target_sha256": "bc9e09cf4cc408bdc9cc06c829542fad667758578f74e9dd6d53a45f7bfe1450",
+        "required": 100,
+        "mapped": 100,
+        "complete": true,
+        "missing": []
+      },
+      "audit": {
+        "passed": true,
+        "exempt": 0,
+        "checks": {
+          "blank": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_contours": 1
+            }
+          },
+          "degenerate": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_area_em2": 4e-06,
+              "min_distinct_points": 3,
+              "min_extent_exclusive": 0
+            }
+          },
+          "overflow": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "side_margin_em": 0.02
+            }
+          },
+          "gray": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "max_cv": 0.65,
+              "min_samples": 5,
+              "bands": [
+                0.15,
+                0.3
+              ]
+            },
+            "overall": {
+              "n": 100,
+              "mean": 0.16107737,
+              "stddev": 0.03273136484594096,
+              "cv": 0.2032027518573277
+            },
+            "groups": {
+              "sparse": {
+                "n": 39,
+                "mean": 0.12851173076923078,
+                "stddev": 0.013286566156415165,
+                "cv": 0.10338796370483816
+              },
+              "medium": {
+                "n": 61,
+                "mean": 0.18189802459016394,
+                "stddev": 0.023062868853761204,
+                "cv": 0.12679010069364063
+              },
+              "dense": {
+                "n": 0,
+                "mean": null,
+                "stddev": null,
+                "cv": null
+              }
+            }
+          },
+          "render": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "sizes": [
+                24,
+                48,
+                96
+              ],
+              "sample_limit": 100,
+              "min_nonzero_pixels": 1
+            }
+          }
+        }
+      },
+      "min_gap": 0.0,
+      "touching": "泊油品晶岩回围",
+      "below_threshold": {
+        "们": 6.143,
+        "泊": 0.0,
+        "油": 0.0,
+        "泪": 4.449,
+        "拍": 11.217,
+        "扣": 13.93,
+        "抽": 10.31,
+        "相": 11.189,
+        "宁": 13.372,
+        "宝": 9.576,
+        "品": 0.0,
+        "晶": 0.0,
+        "岩": 0.0,
+        "湘": 6.389,
+        "回": 0.0,
+        "围": 0.0
+      },
+      "raster_mismatches": {
+        "24": {
+          "湖": {
+            "expected": [
+              5,
+              3
+            ],
+            "actual": [
+              3,
+              3
+            ]
+          },
+          "晶": {
+            "expected": [
+              3,
+              6
+            ],
+            "actual": [
+              2,
+              6
+            ]
+          },
+          "品": {
+            "expected": [
+              3,
+              3
+            ],
+            "actual": [
+              2,
+              3
+            ]
+          },
+          "回": {
+            "expected": [
+              2,
+              2
+            ],
+            "actual": [
+              1,
+              4
+            ]
+          },
+          "岩": {
+            "expected": [
+              2,
+              1
+            ],
+            "actual": [
+              1,
+              1
+            ]
+          },
+          "泪": {
+            "expected": [
+              4,
+              3
+            ],
+            "actual": [
+              3,
+              3
+            ]
+          }
+        },
+        "48": {
+          "晶": {
+            "expected": [
+              3,
+              6
+            ],
+            "actual": [
+              2,
+              6
+            ]
+          },
+          "品": {
+            "expected": [
+              3,
+              3
+            ],
+            "actual": [
+              2,
+              3
+            ]
+          },
+          "回": {
+            "expected": [
+              2,
+              2
+            ],
+            "actual": [
+              1,
+              3
+            ]
+          },
+          "岩": {
+            "expected": [
+              2,
+              1
+            ],
+            "actual": [
+              1,
+              1
+            ]
+          },
+          "泪": {
+            "expected": [
+              4,
+              3
+            ],
+            "actual": [
+              3,
+              3
+            ]
+          }
+        },
+        "96": {
+          "晶": {
+            "expected": [
+              3,
+              6
+            ],
+            "actual": [
+              2,
+              6
+            ]
+          },
+          "品": {
+            "expected": [
+              3,
+              3
+            ],
+            "actual": [
+              2,
+              4
+            ]
+          },
+          "回": {
+            "expected": [
+              2,
+              2
+            ],
+            "actual": [
+              1,
+              2
+            ]
+          },
+          "岩": {
+            "expected": [
+              2,
+              1
+            ],
+            "actual": [
+              1,
+              1
+            ]
+          },
+          "泪": {
+            "expected": [
+              4,
+              3
+            ],
+            "actual": [
+              3,
+              3
+            ]
+          }
+        }
+      }
+    }
+  },
+  "after": {
+    "songti": {
+      "complete": true,
+      "coverage": {
+        "schema": "hanfont.coverage.v1",
+        "font_sha256": "afd663a54914bfc0ae7faa71e8c4475ce6b37c0ca5a4bc122eb0c81bc4d84d91",
+        "target_sha256": "bc9e09cf4cc408bdc9cc06c829542fad667758578f74e9dd6d53a45f7bfe1450",
+        "required": 100,
+        "mapped": 100,
+        "complete": true,
+        "missing": []
+      },
+      "audit": {
+        "passed": true,
+        "exempt": 0,
+        "checks": {
+          "blank": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_contours": 1
+            }
+          },
+          "degenerate": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_area_em2": 4e-06,
+              "min_distinct_points": 3,
+              "min_extent_exclusive": 0
+            }
+          },
+          "overflow": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "side_margin_em": 0.02
+            }
+          },
+          "gray": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "max_cv": 0.65,
+              "min_samples": 5,
+              "bands": [
+                0.15,
+                0.3
+              ]
+            },
+            "overall": {
+              "n": 100,
+              "mean": 0.161858055,
+              "stddev": 0.031232433157288193,
+              "cv": 0.1929618711734068
+            },
+            "groups": {
+              "sparse": {
+                "n": 39,
+                "mean": 0.13159671794871794,
+                "stddev": 0.012835521509984219,
+                "cv": 0.09753679050708625
+              },
+              "medium": {
+                "n": 61,
+                "mean": 0.18120546721311476,
+                "stddev": 0.023108212294544656,
+                "cv": 0.12752491770773788
+              },
+              "dense": {
+                "n": 0,
+                "mean": null,
+                "stddev": null,
+                "cv": null
+              }
+            }
+          },
+          "render": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "sizes": [
+                24,
+                48,
+                96
+              ],
+              "sample_limit": 100,
+              "min_nonzero_pixels": 1
+            }
+          }
+        }
+      },
+      "min_gap": 37.544,
+      "touching": "",
+      "below_threshold": {},
+      "raster_mismatches": {
+        "24": {},
+        "48": {},
+        "96": {}
+      },
+      "hook_px": {
+        "24": {
+          "朋L": 2,
+          "朋R": 1,
+          "肝L": 1,
+          "肚L": 2,
+          "肤L": 2,
+          "湖R": 1
+        },
+        "48": {
+          "朋L": 4,
+          "朋R": 4,
+          "肝L": 4,
+          "肚L": 4,
+          "肤L": 4,
+          "湖R": 3
+        },
+        "96": {
+          "朋L": 10,
+          "朋R": 10,
+          "肝L": 9,
+          "肚L": 8,
+          "肤L": 9,
+          "湖R": 7
+        }
+      }
+    },
+    "heiti": {
+      "complete": true,
+      "coverage": {
+        "schema": "hanfont.coverage.v1",
+        "font_sha256": "9d05b2a2b21f65b540cbe61e15467d924872740ba6c3c0f933ae540c62fefab6",
+        "target_sha256": "bc9e09cf4cc408bdc9cc06c829542fad667758578f74e9dd6d53a45f7bfe1450",
+        "required": 100,
+        "mapped": 100,
+        "complete": true,
+        "missing": []
+      },
+      "audit": {
+        "passed": true,
+        "exempt": 0,
+        "checks": {
+          "blank": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_contours": 1
+            }
+          },
+          "degenerate": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_area_em2": 4e-06,
+              "min_distinct_points": 3,
+              "min_extent_exclusive": 0
+            }
+          },
+          "overflow": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "side_margin_em": 0.02
+            }
+          },
+          "gray": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "max_cv": 0.65,
+              "min_samples": 5,
+              "bands": [
+                0.15,
+                0.3
+              ]
+            },
+            "overall": {
+              "n": 100,
+              "mean": 0.21291166,
+              "stddev": 0.04214228645350653,
+              "cv": 0.1979332012793782
+            },
+            "groups": {
+              "sparse": {
+                "n": 5,
+                "mean": 0.1387588,
+                "stddev": 0.0053783442303370664,
+                "cv": 0.03876038298354459
+              },
+              "medium": {
+                "n": 91,
+                "mean": 0.21290792857142857,
+                "stddev": 0.035627443830854914,
+                "cv": 0.16733732778252197
+              },
+              "dense": {
+                "n": 4,
+                "mean": 0.305687625,
+                "stddev": 0.0023559492878402638,
+                "cv": 0.007707048291013624
+              }
+            }
+          },
+          "render": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "sizes": [
+                24,
+                48,
+                96
+              ],
+              "sample_limit": 100,
+              "min_nonzero_pixels": 1
+            }
+          }
+        }
+      },
+      "min_gap": 26.28,
+      "touching": "",
+      "below_threshold": {},
+      "raster_mismatches": {
+        "24": {},
+        "48": {},
+        "96": {}
+      }
+    },
+    "yuanti": {
+      "complete": true,
+      "coverage": {
+        "schema": "hanfont.coverage.v1",
+        "font_sha256": "cd13b7cb7dbb3629dbf745d71a0f84bfc7a5c24cdff29841e399eac4a4fe01bc",
+        "target_sha256": "bc9e09cf4cc408bdc9cc06c829542fad667758578f74e9dd6d53a45f7bfe1450",
+        "required": 100,
+        "mapped": 100,
+        "complete": true,
+        "missing": []
+      },
+      "audit": {
+        "passed": true,
+        "exempt": 0,
+        "checks": {
+          "blank": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_contours": 1
+            }
+          },
+          "degenerate": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_area_em2": 4e-06,
+              "min_distinct_points": 3,
+              "min_extent_exclusive": 0
+            }
+          },
+          "overflow": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "side_margin_em": 0.02
+            }
+          },
+          "gray": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "max_cv": 0.65,
+              "min_samples": 5,
+              "bands": [
+                0.15,
+                0.3
+              ]
+            },
+            "overall": {
+              "n": 100,
+              "mean": 0.201079,
+              "stddev": 0.03533022317711849,
+              "cv": 0.1757031971370381
+            },
+            "groups": {
+              "sparse": {
+                "n": 7,
+                "mean": 0.1377152857142857,
+                "stddev": 0.00783148207492017,
+                "cv": 0.05686719549177671
+              },
+              "medium": {
+                "n": 93,
+                "mean": 0.205848311827957,
+                "stddev": 0.03182158106435036,
+                "cv": 0.15458752506528237
+              },
+              "dense": {
+                "n": 0,
+                "mean": null,
+                "stddev": null,
+                "cv": null
+              }
+            }
+          },
+          "render": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "sizes": [
+                24,
+                48,
+                96
+              ],
+              "sample_limit": 100,
+              "min_nonzero_pixels": 1
+            }
+          }
+        }
+      },
+      "min_gap": 24.513,
+      "touching": "",
+      "below_threshold": {},
+      "raster_mismatches": {
+        "24": {},
+        "48": {},
+        "96": {}
+      }
+    },
+    "fangsong": {
+      "complete": true,
+      "coverage": {
+        "schema": "hanfont.coverage.v1",
+        "font_sha256": "7f4fd2c2a7c736bc7d509dd2f5e4dc48f67c3216de9270131a4a53844de33622",
+        "target_sha256": "bc9e09cf4cc408bdc9cc06c829542fad667758578f74e9dd6d53a45f7bfe1450",
+        "required": 100,
+        "mapped": 100,
+        "complete": true,
+        "missing": []
+      },
+      "audit": {
+        "passed": true,
+        "exempt": 0,
+        "checks": {
+          "blank": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_contours": 1
+            }
+          },
+          "degenerate": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_area_em2": 4e-06,
+              "min_distinct_points": 3,
+              "min_extent_exclusive": 0
+            }
+          },
+          "overflow": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "side_margin_em": 0.02
+            }
+          },
+          "gray": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "max_cv": 0.65,
+              "min_samples": 5,
+              "bands": [
+                0.15,
+                0.3
+              ]
+            },
+            "overall": {
+              "n": 100,
+              "mean": 0.12126806,
+              "stddev": 0.024144874342837238,
+              "cv": 0.19910332813798817
+            },
+            "groups": {
+              "sparse": {
+                "n": 85,
+                "mean": 0.1139785705882353,
+                "stddev": 0.017731722900455743,
+                "cv": 0.15557067270578656
+              },
+              "medium": {
+                "n": 15,
+                "mean": 0.16257516666666666,
+                "stddev": 0.009870948245004407,
+                "cv": 0.0607162117523345
+              },
+              "dense": {
+                "n": 0,
+                "mean": null,
+                "stddev": null,
+                "cv": null
+              }
+            }
+          },
+          "render": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "sizes": [
+                24,
+                48,
+                96
+              ],
+              "sample_limit": 100,
+              "min_nonzero_pixels": 1
+            }
+          }
+        }
+      },
+      "min_gap": 40.438,
+      "touching": "",
+      "below_threshold": {},
+      "raster_mismatches": {
+        "24": {},
+        "48": {},
+        "96": {}
+      }
+    },
+    "kaishu": {
+      "complete": true,
+      "coverage": {
+        "schema": "hanfont.coverage.v1",
+        "font_sha256": "3c8296520b32177d1963c445e62246f0ec45da274b03cfb0862b60890db73b08",
+        "target_sha256": "bc9e09cf4cc408bdc9cc06c829542fad667758578f74e9dd6d53a45f7bfe1450",
+        "required": 100,
+        "mapped": 100,
+        "complete": true,
+        "missing": []
+      },
+      "audit": {
+        "passed": true,
+        "exempt": 0,
+        "checks": {
+          "blank": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_contours": 1
+            }
+          },
+          "degenerate": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_area_em2": 4e-06,
+              "min_distinct_points": 3,
+              "min_extent_exclusive": 0
+            }
+          },
+          "overflow": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "side_margin_em": 0.02
+            }
+          },
+          "gray": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "max_cv": 0.65,
+              "min_samples": 5,
+              "bands": [
+                0.15,
+                0.3
+              ]
+            },
+            "overall": {
+              "n": 100,
+              "mean": 0.149142725,
+              "stddev": 0.027866578396385067,
+              "cv": 0.18684503985283268
+            },
+            "groups": {
+              "sparse": {
+                "n": 55,
+                "mean": 0.12973772727272728,
+                "stddev": 0.016156097116967718,
+                "cv": 0.12452890501931861
+              },
+              "medium": {
+                "n": 45,
+                "mean": 0.17285994444444444,
+                "stddev": 0.019593246646973435,
+                "cv": 0.11334752368424207
+              },
+              "dense": {
+                "n": 0,
+                "mean": null,
+                "stddev": null,
+                "cv": null
+              }
+            }
+          },
+          "render": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "sizes": [
+                24,
+                48,
+                96
+              ],
+              "sample_limit": 100,
+              "min_nonzero_pixels": 1
+            }
+          }
+        }
+      },
+      "min_gap": 29.348,
+      "touching": "",
+      "below_threshold": {},
+      "raster_mismatches": {
+        "24": {},
+        "48": {},
+        "96": {}
+      }
+    },
+    "diaoban": {
+      "complete": true,
+      "coverage": {
+        "schema": "hanfont.coverage.v1",
+        "font_sha256": "a2626b2a37775f8e24d33037627d1b27bc397c2d8314689822ad3bac5d17a8a5",
+        "target_sha256": "bc9e09cf4cc408bdc9cc06c829542fad667758578f74e9dd6d53a45f7bfe1450",
+        "required": 100,
+        "mapped": 100,
+        "complete": true,
+        "missing": []
+      },
+      "audit": {
+        "passed": true,
+        "exempt": 0,
+        "checks": {
+          "blank": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_contours": 1
+            }
+          },
+          "degenerate": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "min_area_em2": 4e-06,
+              "min_distinct_points": 3,
+              "min_extent_exclusive": 0
+            }
+          },
+          "overflow": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "side_margin_em": 0.02
+            }
+          },
+          "gray": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "max_cv": 0.65,
+              "min_samples": 5,
+              "bands": [
+                0.15,
+                0.3
+              ]
+            },
+            "overall": {
+              "n": 100,
+              "mean": 0.160607435,
+              "stddev": 0.03170444885246036,
+              "cv": 0.19740336960403088
+            },
+            "groups": {
+              "sparse": {
+                "n": 42,
+                "mean": 0.13064560714285714,
+                "stddev": 0.012786389341300771,
+                "cv": 0.09787079428793369
+              },
+              "medium": {
+                "n": 58,
+                "mean": 0.18230393103448275,
+                "stddev": 0.022222963494114845,
+                "cv": 0.12190062698050859
+              },
+              "dense": {
+                "n": 0,
+                "mean": null,
+                "stddev": null,
+                "cv": null
+              }
+            }
+          },
+          "render": {
+            "status": "pass",
+            "checked": 100,
+            "count": 0,
+            "issues": [],
+            "truncated": false,
+            "thresholds": {
+              "sizes": [
+                24,
+                48,
+                96
+              ],
+              "sample_limit": 100,
+              "min_nonzero_pixels": 1
+            }
+          }
+        }
+      },
+      "min_gap": 23.091,
+      "touching": "",
+      "below_threshold": {},
+      "raster_mismatches": {
+        "24": {},
+        "48": {},
+        "96": {}
+      }
+    }
+  }
+}

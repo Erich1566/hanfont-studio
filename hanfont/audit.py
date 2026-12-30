@@ -14,6 +14,14 @@ from fontTools.pens.recordingPen import DecomposingRecordingPen, replayRecording
 from fontTools.ttLib import TTFont
 
 
+class AuditGlyphError(ValueError):
+    """A mapped glyph could not be measured, so the audit is incomplete."""
+
+    def __init__(self, cp, name, cause):
+        self.location = dict(check="outline", codepoint=f"U+{cp:04X}", char=chr(cp), glyph=name)
+        super().__init__(f"outline U+{cp:04X} {chr(cp)} ({name}): {type(cause).__name__}: {cause}")
+
+
 @dataclass(frozen=True)
 class AuditConfig:
     # Screening heuristics for upright CJK. 4 square units at 1000 UPM
@@ -39,7 +47,7 @@ class AuditConfig:
             raise ValueError("Invalid audit limits or render sizes")
 
 
-def _exempt(cp):
+def is_blank_exempt(cp):
     # Separators, control/format characters, invisible selectors and fillers.
     return (category(chr(cp)) in {"Zs", "Zl", "Zp", "Cc", "Cf"}
             or cp in {0x034F, 0x115F, 0x1160, 0x2800, 0x3164, 0xFFA0}
@@ -165,12 +173,16 @@ def audit_font(font_path, config: AuditConfig = AuditConfig()) -> dict:
     with TTFont(font_path, recalcTimestamp=False) as font:
         upm = font["head"].unitsPerEm
         cmap = font.getBestCmap() or {}
-        cps = sorted(cp for cp in cmap if not _exempt(cp))
+        cps = sorted(cp for cp in cmap if not is_blank_exempt(cp))
         glyphs = font.getGlyphSet()
         margin = cfg.side_margin * upm
         for cp in cps:
             name = cmap[cp]
-            bounds, ink, defects = _measure(glyphs, name, upm, cfg)
+            try:
+                bounds, ink, defects = _measure(glyphs, name, upm, cfg)
+                advance = glyphs[name].width
+            except Exception as exc:
+                raise AuditGlyphError(cp, name, exc) from exc
             blank["checked"] += 1
             if bounds is None:
                 _issue(blank, cp, ["empty_outline"], cfg)
@@ -181,7 +193,7 @@ def audit_font(font_path, config: AuditConfig = AuditConfig()) -> dict:
             sides = []
             if bounds[0] < -margin:
                 sides.append("left")
-            if bounds[2] > glyphs[name].width + margin:
+            if bounds[2] > advance + margin:
                 sides.append("right")
             _issue(overflow, cp, sides, cfg)
             if not defects:

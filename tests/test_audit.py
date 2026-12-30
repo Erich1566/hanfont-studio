@@ -46,7 +46,8 @@ class AuditTests(unittest.TestCase):
         fb.setupHorizontalHeader(ascent=800, descent=-200)
         fb.setupNameTable({"familyName": "Fixture", "styleName": "Regular"})
         fb.setupOS2()
-        fb.setupPost()
+        # Fixture keys are Unicode characters, not PostScript glyph names.
+        fb.setupPost(keepGlyphNames=False)
         fb.save(self.path)
 
     def cli(self, *flags):
@@ -102,6 +103,58 @@ class AuditTests(unittest.TestCase):
             self.assertAlmostEqual(stats["mean"], avg)
             self.assertEqual(stats["stddev"], 0 if n > 1 else None)
         self.assertEqual(self.cli("--strict", "--max-gray-cv", "1")[0], 0)
+
+    def test_render_all_exceeds_default_sample_limit(self):
+        chars = "".join(chr(0x4E00 + i) for i in range(100))
+        self.build(**dict.fromkeys(chars, rectangle(400)))
+        for flags, expected in [((), 64), (("--render-all",), 100)]:
+            code, result = self.cli("--strict", *flags)
+            self.assertEqual(code, 0)
+            self.assertEqual(result["data"]["audit"]["checks"]["render"]["checked"], expected)
+
+    def test_summary_collects_all_failures_in_both_modes(self):
+        self.build(森=rectangle(1, 1), A=rectangle(1200, x=-100))
+        target = self.path.with_suffix(".txt")
+        target.write_text("森學學", encoding="utf-8")
+        for mode, expected in [("--audit", 0), ("--strict", 1)]:
+            flags = [mode, "--charset", str(target), "--render-all"]
+            code, result = self.cli(*flags)
+            data = result["data"]
+            self.assertEqual(code, expected)
+            self.assertEqual(result["ok"], code == 0)
+            self.assertEqual(data["summary"]["strict"], mode == "--strict")
+            self.assertFalse(data["summary"]["passed"])
+            self.assertEqual(data["summary"]["eligible"], 2)  # space exempt
+            failed = data["summary"]["failed_checks"]
+            self.assertTrue({"degenerate", "overflow", "coverage"} <= set(failed))
+            self.assertEqual(len(failed), len(set(failed)))
+            self.assertEqual(data["audit"]["checks"]["degenerate"]["issues"][0]["codepoint"], "U+68EE")
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(main(["inspect", str(self.path), *flags]), expected)
+            self.assertIn("Failed checks: " + ", ".join(failed), out.getvalue())
+            self.assertIn("U+68EE 森 tiny_area", out.getvalue())
+            self.assertIn("U+5B78 學 × 2", out.getvalue())
+
+    def test_incomplete_full_render_fails_even_if_sample_passed(self):
+        self.build(A=rectangle(400), B=rectangle(400))
+        with patch("hanfont.audit._render", return_value=dict(status="pass", checked=1)):
+            code, result = self.cli("--strict", "--render-all")
+            self.assertEqual(code, 1)
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["data"]["summary"]["failed_checks"], ["render"])
+            self.assertEqual(self.cli("--strict")[0], 0)
+
+    def test_measurement_error_identifies_non_bmp_glyph(self):
+        self.build(**{"𠀀": rectangle(400)})
+        with patch("hanfont.audit._measure", side_effect=ValueError("bad outline")):
+            code, result = self.cli("--audit")
+        self.assertEqual(code, 1)
+        self.assertFalse(result["ok"])
+        self.assertNotIn("data", result)
+        error = result["error"]
+        self.assertEqual((error["check"], error["codepoint"], error["char"]), ("outline", "U+20000", "𠀀"))
+        self.assertTrue(error["glyph"])
+        self.assertIn("bad outline", error["message"])
 
     def test_cli_gate_and_errors(self):
         self.build(A=rectangle(400), B=[])

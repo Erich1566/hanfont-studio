@@ -10,16 +10,24 @@ v1.0 upgrades:
 
 from __future__ import annotations
 
-import re
+import os
+import shutil
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Sequence
 
 from fontTools.fontBuilder import FontBuilder
+from fontTools.misc.timeTools import epoch_diff, timestampSinceEpoch
+from fontTools.pens.areaPen import AreaPen
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.cu2quPen import Cu2QuPen
+from fontTools.pens.roundingPen import RoundingPen
 from fontTools.pens.t2CharStringPen import T2CharStringPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 
+from hanfont.audit import is_blank_exempt
+from hanfont.coverage import file_sha256, read_inventory
+from hanfont.metadata import font_revision, name_records, os2_fields, ps_name
 from hanfont.project import FontProject, GlyphRecord
 from hanfont.strokes import (
     Contour,
@@ -185,18 +193,6 @@ def _notdef_contours(ascender: int, descender: int, clockwise_outer: bool = True
     ]
 
 
-def _weight_class_from_style(v_weight: float) -> int:
-    if v_weight < 52.0:
-        return 300
-    if v_weight < 78.0:
-        return 400
-    if v_weight < 96.0:
-        return 500
-    if v_weight < 114.0:
-        return 600
-    return 700
-
-
 def glyph_to_upm_contours(project: FontProject, rec: GlyphRecord) -> List[Contour]:
     """Render a GlyphRecord into Font UPM (Y-up) contours."""
     if rec.mode == "svg":
@@ -218,39 +214,28 @@ def glyph_to_upm_contours(project: FontProject, rec: GlyphRecord) -> List[Contou
     )
 
 
-def _slugify_ps_name(family: str, style: str) -> str:
-    clean_f = re.sub(r"[^A-Za-z0-9]", "", family) or "HanFont"
-    clean_s = re.sub(r"[^A-Za-z0-9]", "", style) or "Regular"
-    return f"{clean_f}-{clean_s}"[:63]
+def _build_epoch() -> int:
+    # fontTools drops the high 32 bits when reading back head timestamps.
+    maximum = 0xFFFFFFFF + epoch_diff
+    raw = os.environ.get("SOURCE_DATE_EPOCH", "0")
+    if not raw.isascii() or not raw.isdecimal() or len(raw) > 10 or int(raw) > maximum:
+        raise ValueError(f"SOURCE_DATE_EPOCH must be an integer from 0 to {maximum} (Unix seconds)")
+    return int(raw)
 
 
-def _setup_bilingual_names(fb: FontBuilder, project: FontProject) -> None:
-    meta = project.metadata
-    ps_name = _slugify_ps_name(meta.family_name, meta.style_name)
-    full_en = f"{meta.family_name} {meta.style_name}".strip()
-    full_zh = f"{meta.family_name_zh} {meta.style_name}".strip()
-
-    fb.setupNameTable(
-        {
-            "copyright": meta.copyright,
-            "familyName": meta.family_name,
-            "styleName": meta.style_name,
-            "uniqueFontIdentifier": f"{meta.version};{ps_name}",
-            "fullName": full_en,
-            "version": f"Version {meta.version}",
-            "psName": ps_name,
-            "designer": meta.designer,
-        }
-    )
-    name_table = fb.font["name"]
-    name_table.setName(meta.family_name_zh, 1, 3, 1, 0x0804)
-    name_table.setName(meta.style_name, 2, 3, 1, 0x0804)
-    name_table.setName(full_zh, 4, 3, 1, 0x0804)
-    name_table.setName(meta.family_name_zh, 16, 3, 1, 0x0804)
+def _has_ink(contours):
+    # A slanted two-point path can have both width and height but no ink.
+    # Test rings separately so opposite winding does not cancel other rings.
+    for contour in contours:
+        area = AreaPen(None)
+        _draw_contours_to_pen([contour], RoundingPen(area))
+        if area.value:
+            return True
+    return False
 
 
 def _build_fonts(
-    project: FontProject, need_ttf: bool, need_otf: bool, remove_overlaps: bool,
+    project: FontProject, need_ttf: bool, need_otf: bool, remove_overlaps: bool, allow_blank: bool,
 ) -> tuple[Any, Any]:
     """Feed both encoders one glyph at a time, without caching a font's worth of contours."""
     meta = project.metadata
@@ -273,10 +258,14 @@ def _build_fonts(
     for rec in sorted_glyphs:
         try:
             contours = glyph_to_upm_contours(project, rec)
-        except ValueError as exc:
+        except (ValueError, KeyError, TypeError, IndexError) as exc:
             raise ValueError(f"Glyph '{rec.char}' (U+{rec.codepoint:04X}): {exc}") from exc
         if rec.mode == "strokes":
             contours = prepare(contours, clockwise_outer=need_ttf)
+
+        if not allow_blank and not is_blank_exempt(rec.codepoint) and not _has_ink(contours):
+            raise ValueError(f"Glyph '{rec.char}' (U+{rec.codepoint:04X}): empty outline after rounding. "
+                             "Add visible strokes or repair the SVG path before building.")
 
         if need_ttf:
             tt_pen = TTGlyphPen(None)
@@ -327,7 +316,7 @@ def _build_font_object(
             metrics[rec.glyph_name] = (adv, glyph.xMin if glyph.numberOfContours else 0)
     else:
         fb.setupCFF(
-            psName=_slugify_ps_name(meta.family_name, meta.style_name),
+            psName=ps_name(meta),
             fontInfo={"FullName": f"{meta.family_name} {meta.style_name}", "FamilyName": meta.family_name},
             charStringsDict=outlines,
             privateDict={"defaultWidthX": meta.default_advance, "nominalWidthX": 0},
@@ -335,18 +324,12 @@ def _build_font_object(
 
     fb.setupHorizontalMetrics(metrics)
     fb.setupHorizontalHeader(ascent=meta.ascender, descent=meta.descender)
-    _setup_bilingual_names(fb, project)
-    fb.setupOS2(
-        version=4,
-        sTypoAscender=meta.ascender,
-        sTypoDescender=meta.descender,
-        sTypoLineGap=0,
-        usWinAscent=meta.ascender,
-        usWinDescent=abs(meta.descender),
-        usWeightClass=_weight_class_from_style(project.style.v_weight),
-        fsSelection=(1 << 6) | (1 << 7),  # REGULAR | USE_TYPO_METRICS
-        ulCodePageRange1=(1 << 0) | (1 << 18),  # Latin 1 | Chinese Simplified (GBK)
-    )
+    fb.font["head"].fontRevision = font_revision(meta.version)
+    names = name_records(meta)
+    fb.setupNameTable(names[0x0409])
+    for name_id, text in names[0x0804].items():
+        fb.font["name"].setName(text, name_id, 3, 1, 0x0804)
+    fb.setupOS2(**os2_fields(meta, project.style))
     fb.setupPost()
     if is_ttf:
         fb.setupMaxp()
@@ -367,50 +350,117 @@ def _validate_build_formats(formats: Any) -> List[str]:
     return normalized
 
 
+class MissingGlyphsError(ValueError):
+    def __init__(self, path, missing):
+        self.missing = missing
+        sample = ", ".join(f"{row['codepoint']} {row['char']}" for row in missing[:5])
+        super().__init__(f"Missing {len(missing)} targets from {path}: {sample}. "
+                         "Add the missing glyphs or review with glyph compose --charset FILE --dry-run.")
+
+
+def _preflight(project, charset_path, allow_blank):
+    for char, rec in project.glyphs.items():
+        rec.validate_codepoint()
+        if char != rec.char:
+            raise ValueError(f"Glyph key {char!r} conflicts with {rec.char!r} U+{rec.codepoint:04X}")
+    if charset_path is not None:
+        counts, _ = read_inventory(charset_path)
+        missing = [dict(char=c, codepoint=f"U+{ord(c):04X}", occurrences=n)
+                   for c, n in counts.items() if c not in project.glyphs]
+        if missing:
+            raise MissingGlyphsError(charset_path, missing)
+    if not project.glyphs and not allow_blank:
+        raise ValueError("Empty project. Add glyphs with glyph compose, glyph seed or glyph add before building.")
+
+
+def _save_fonts(target_dir, stem, fonts):
+    """Finish all encodings before replacing files. Roll back earlier replacements on error."""
+    target_dir.mkdir(parents=True, exist_ok=True)
+    destinations = {fmt: target_dir / f"{stem}.{fmt}" for fmt in fonts}
+    stage = Path(tempfile.mkdtemp(prefix=".hanfont-", dir=target_dir))
+    outputs, installed = {}, []
+    keep_backups = False
+    try:
+        for fmt, font in fonts.items():
+            dest = destinations[fmt]
+            staged = stage / f"new.{fmt}"
+            font.flavor = "woff2" if fmt == "woff2" else None
+            try:
+                font.save(str(staged))
+            except Exception as exc:
+                raise ValueError(f"Cannot encode {dest}: {exc}") from exc
+            if dest.exists():
+                shutil.copy2(dest, stage / f"old.{fmt}")
+            outputs[fmt] = {
+                "path": str(dest.parent.resolve() / dest.name),
+                "bytes": staged.stat().st_size,
+                "sha256": file_sha256(staged),
+            }
+
+        for fmt, dest in destinations.items():
+            os.replace(stage / f"new.{fmt}", dest)
+            installed.append((dest, stage / f"old.{fmt}"))
+    except BaseException:
+        for dest, backup in reversed(installed):
+            try:
+                if backup.exists():
+                    os.replace(backup, dest)
+                else:
+                    dest.unlink(missing_ok=True)
+            except OSError:
+                keep_backups = True
+        if keep_backups:
+            raise OSError(f"Could not restore all previous outputs. Recover backups from {stage}")
+        raise
+    finally:
+        if not keep_backups:
+            shutil.rmtree(stage)
+    return outputs
+
+
 def compile_project(
     project: FontProject,
     formats: Sequence[str] = ("ttf", "otf", "woff2"),
     out_dir: Path | str | None = None,
     stem: str | None = None,
     remove_overlaps: bool = True,
+    *,
+    charset_path: Path | str | None = None,
+    allow_blank: bool = False,
 ) -> Dict[str, Any]:
-    """Compile project into requested font formats (.ttf, .otf, .woff2)."""
+    """Compile project outputs. Reserve allow_blank for drafts and audit fixtures."""
     normalized_formats = _validate_build_formats(formats)
     target_dir = Path(out_dir) if out_dir else (project.root / FontProject.BUILD_DIR)
-    target_dir.mkdir(parents=True, exist_ok=True)
-    file_stem = stem or _slugify_ps_name(project.metadata.family_name, project.metadata.style_name)
-
-    outputs: Dict[str, Dict[str, Any]] = {}
+    _preflight(project, charset_path, allow_blank)
+    epoch = _build_epoch()
+    file_stem = ps_name(project.metadata) if stem is None else stem
+    # Treat both POSIX and Windows path syntax consistently on every host.
+    if (not isinstance(file_stem, str) or file_stem.strip() in {"", ".", ".."}
+            or any(c in file_stem for c in "/\\:\0")):
+        raise ValueError("--stem must be a non-empty filename stem without a path. "
+                         "Use --out (out_dir in Python) to select the output directory.")
 
     ttf_font, otf_font = _build_fonts(
         project,
         need_ttf="ttf" in normalized_formats or "woff2" in normalized_formats,
         need_otf="otf" in normalized_formats,
         remove_overlaps=remove_overlaps,
+        allow_blank=allow_blank,
     )
 
-    if "ttf" in normalized_formats:
-        ttf_path = target_dir / f"{file_stem}.ttf"
-        ttf_font.flavor = None
-        ttf_font.save(str(ttf_path))
-        outputs["ttf"] = {"path": str(ttf_path.resolve()), "bytes": ttf_path.stat().st_size}
+    for font in (ttf_font, otf_font):
+        if font is not None:
+            font.recalcTimestamp = False
+            font["head"].created = font["head"].modified = timestampSinceEpoch(epoch)
 
-    if "woff2" in normalized_formats:
-        woff2_path = target_dir / f"{file_stem}.woff2"
-        ttf_font.flavor = "woff2"
-        ttf_font.save(str(woff2_path))
-        ttf_font.flavor = None
-        outputs["woff2"] = {"path": str(woff2_path.resolve()), "bytes": woff2_path.stat().st_size}
-
-    if "otf" in normalized_formats:
-        otf_path = target_dir / f"{file_stem}.otf"
-        otf_font.save(str(otf_path))
-        outputs["otf"] = {"path": str(otf_path.resolve()), "bytes": otf_path.stat().st_size}
+    fonts = {"ttf": ttf_font, "woff2": ttf_font, "otf": otf_font}
+    outputs = _save_fonts(target_dir, file_stem, {k: v for k, v in fonts.items() if k in normalized_formats})
 
     return {
         "family_name": project.metadata.family_name,
         "family_name_zh": project.metadata.family_name_zh,
         "glyph_count": len(project.glyphs) + 1,
         "remove_overlaps": remove_overlaps,
+        "source_date_epoch": epoch,
         "outputs": outputs,
     }

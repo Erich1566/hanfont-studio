@@ -972,6 +972,7 @@ def _gen_corner_two_seg(
     c2: Optional[Point] = None,
     shoulder_override: Optional[float] = None,
     hook: Optional[Point] = None,
+    hook_depth: float = 1.05,
 ) -> List[Contour]:
     """Build a SINGLE clean closed contour for 2-segment corner strokes
     (横折, 竖折, 横折钩) with exact outward shoulder geometry and zero self-intersections."""
@@ -1131,7 +1132,10 @@ def _gen_corner_two_seg(
             else:
                 # Classic Songti / Kaishu / Diaoban sharp calligraphic hook
                 belly = (e_out[0] + u2x * hw2 * 0.35, e_out[1] + u2y * hw2 * 0.35)
-                h_throat = (p2[0] + n2_in[0] * hw2 - u2x * hw2 * 1.05, p2[1] + n2_in[1] * hw2 - u2y * hw2 * 1.05)
+                # In units of stem half-width. A fuller throat keeps long
+                # pointed hooks readable when the component is condensed.
+                depth = hw2 * max(.5, min(hook_depth, 2.5))
+                h_throat = (e_in[0] - u2x * depth, e_in[1] - u2y * depth)
                 cmds.append(("C", [belly, _lerp_pt(belly, hook, 0.55), hook]))
                 cmds.append(("C", [_lerp_pt(hook, h_throat, 0.45), _lerp_pt(h_throat, e_in, 0.35), h_throat]))
         else:
@@ -1245,6 +1249,7 @@ def _gen_hengzhegou(
         w1=max(12.0, style.h_weight * w_scale),
         w2=max(16.0, style.v_weight * 0.96 * w_scale),
         style=style, c0=c0, c2=c2, shoulder_override=sh_val, hook=hook,
+        hook_depth=float(stroke.get("hook_depth", 1.05)),
     )
 
 
