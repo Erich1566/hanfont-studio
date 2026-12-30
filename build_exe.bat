@@ -34,9 +34,9 @@ echo [1/4] Using Python: %PYCMD%
 %PYCMD% --version
 
 echo.
-echo [2/4] Installing dependencies (fonttools, brotli, Pillow, numpy, opencv, shapely, pyinstaller)...
+echo [2/4] Installing project dependencies and PyInstaller...
 %PYCMD% -m pip install --upgrade pip >nul 2>&1
-%PYCMD% -m pip install fonttools brotli Pillow numpy opencv-python-headless shapely pyinstaller > build_pip.log 2>&1
+%PYCMD% -m pip install -e . pyinstaller > build_pip.log 2>&1
 if errorlevel 1 (
     echo [ERROR] Failed to install dependencies. See build_pip.log.
     pause

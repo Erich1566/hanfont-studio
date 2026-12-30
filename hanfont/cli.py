@@ -5,18 +5,20 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from hanfont import __version__
 from hanfont.agent_skill import install_skill, skill_manifest, skill_text
-from hanfont.compiler import compile_project
+from hanfont.compiler import MissingGlyphsError, compile_project
+from hanfont.coverage import read_inventory
 from hanfont.derive import derive_font
 from hanfont.inspector import inspect_font
 from hanfont.library import get_starter_glyphs, list_starter_chars
 from hanfont.preview import glyph_to_svg_path_design, render_specimen_png, render_specimen_svg
 from hanfont.project import FontProject, GlyphRecord
-from hanfont.audit import AuditConfig, audit_font
+from hanfont.audit import AuditConfig, AuditGlyphError, audit_font
 from hanfont.stroke_templates import (
     apply_template_to_glyph,
     delete_user_template,
@@ -41,8 +43,33 @@ def trace_glyphs_from_image_detailed(*args, **kwargs):
     return trace(*args, **kwargs)
 
 
-def _print_audit(report):
-    print("Font audit", "PASS" if report["passed"] else "FAIL")
+def _inspection_summary(result, strict, render_all):
+    report = result["audit"]
+    checks = report["checks"]
+    eligible = result["mapped_codepoints"] - report["exempt"]
+    failed = [name for name, check in checks.items() if check["status"] == "fail"]
+    render = checks["render"]
+    if render_all and "render" not in failed and (
+            render["status"] != "pass" or render["checked"] != eligible):
+        failed.append("render")
+    if "coverage" in result and not result["coverage"]["complete"]:
+        failed.append("coverage")
+    if "metadata" in result and not result["metadata"]["passed"]:
+        failed.append("metadata")
+    return dict(strict=strict, render_all=render_all, eligible=eligible,
+                passed=not failed, failed_checks=failed)
+
+
+def _print_audit(report, summary):
+    status = "PASS" if summary["passed"] else "FAIL"
+    if summary["strict"]:
+        print("Strict inspection", status)
+    else:
+        print("Font audit", status, "(report only)")
+    if summary["failed_checks"]:
+        print("  Failed checks:", ", ".join(summary["failed_checks"]))
+    if summary["render_all"]:
+        print(f"  Full rendering requested for {summary['eligible']} eligible codepoints")
     for name, check in report["checks"].items():
         print(f"  {name}  {check['status']}  {check['count']}/{check['checked']} flagged")
         if "reason" in check:
@@ -52,6 +79,8 @@ def _print_audit(report):
             print(f"     mean ink={stats['mean']}  CV={stats['cv']}")
         for issue in check["issues"][:3]:
             print("    ", issue["codepoint"], issue["char"], ", ".join(issue["reasons"]))
+        if check["count"] > 3:
+            print(f"     {check['count'] - 3} more flagged")
 
 
 def _parse_crop_arg(crop_str: Optional[str]) -> Optional[List[int]]:
@@ -91,6 +120,44 @@ def _emit(payload: Dict[str, Any], as_json: bool) -> None:
     print(json.dumps(payload.get("data", payload), ensure_ascii=False, indent=2))
 
 
+def _compose_batch(proj, args, as_json):
+    from hanfont.compose import RECIPES, plan_composition
+
+    if args.charset is not None:
+        counts, digest = read_inventory(args.charset)
+    else:
+        counts = Counter(RECIPES.keys() if args.chars is None else args.chars)
+        if not counts:
+            raise ValueError("Supply at least one character with --chars or omit it for all recipes")
+        digest = None
+    records, data = plan_composition(counts, proj.glyphs)
+    blocked = not data["complete"] and not (args.dry_run or args.allow_partial)
+    added = ""
+    if records and not blocked and not args.dry_run:
+        proj.put_glyphs(records)
+        added = data["planned_chars"]
+    data.update(target_sha256=digest, dry_run=args.dry_run, added_chars=added,
+                added_count=len(added), total_glyphs=len(proj.glyphs))
+    payload = dict(ok=not blocked, command="glyph.compose", data=data)
+    if blocked:
+        first = data["failures"][0]
+        payload["error"] = dict(code="IncompleteComposition", message=(
+            f"No writes: {len(data['failures'])} unresolved targets. "
+            f"{first['codepoint']} {first['message']}. Review with --dry-run "
+            "or use --allow-partial to add only successful glyphs."))
+    if as_json or blocked or not (args.charset or args.dry_run or args.allow_partial):
+        _emit(payload, as_json)
+    else:
+        failures = data["failures"]
+        print(f"Targets {data['required']} | existing {data['skipped_count']} | "
+              f"composable {data['planned_count']} | unresolved {len(failures)} | added {len(added)}")
+        for item in failures[:5]:
+            print(f"  {item['codepoint']} {item['char']} × {item['occurrences']}  {item['message']}")
+        if len(failures) > 5:
+            print(f"  {len(failures) - 5} more. Use hanfont --json glyph compose for all failures.")
+    return int(blocked)
+
+
 def _agent_schema() -> Dict[str, Any]:
     """Return machine-readable CLI schema for AI agent tool discovery."""
     return {
@@ -105,7 +172,7 @@ def _agent_schema() -> Dict[str, Any]:
             {
                 "name": "init",
                 "usage": "hanfont --json init <project_dir> --name <en> --zh-name <zh> --preset <songti|heiti|yuanti|fangsong|kaishu|diaoban> [--seed]",
-                "description": "Initialize a new Chinese font project directory, optionally seeding built-in starter glyphs.",
+                "description": "Create a project with optional starter glyphs. Refuses existing project settings, templates or glyph files.",
             },
             {
                 "name": "info",
@@ -144,8 +211,8 @@ def _agent_schema() -> Dict[str, Any]:
             },
             {
                 "name": "glyph compose",
-                "usage": "hanfont --json glyph compose <project_dir> [--chars 休宋湖意回]",
-                "description": "Add missing editable glyphs from the 100 local composition recipes.",
+                "usage": "hanfont --json glyph compose <project_dir> [--chars 休宋湖意回 | --charset FILE] [--dry-run | --allow-partial]",
+                "description": "Plan or add missing editable glyphs from 100 local recipes. Unresolved targets block writes and exit 1 by default. Check data.complete and data.failures even on success.",
             },
             {
                 "name": "glyph list|get|delete|seed",
@@ -154,8 +221,8 @@ def _agent_schema() -> Dict[str, Any]:
             },
             {
                 "name": "build",
-                "usage": "hanfont --json build <project_dir> --formats ttf,otf,woff2 [--out dist_dir]",
-                "description": "Compile the font project into installable TTF, OTF, and web WOFF2 font files.",
+                "usage": "hanfont --json build <project_dir> [--formats ttf,otf,woff2] [--out dist_dir] [--stem NAME] [--charset FILE]",
+                "description": "Compile TTF, OTF and WOFF2 with SOURCE_DATE_EPOCH (default 0) and report each file's SHA-256. Use --stem for the filename only and --out for directories. Reject conflicting codepoints, empty visible glyphs and missing --charset targets before exporting.",
             },
             {
                 "name": "preview",
@@ -169,8 +236,8 @@ def _agent_schema() -> Dict[str, Any]:
             },
             {
                 "name": "inspect",
-                "usage": "hanfont --json inspect <font_file> [--audit] [--strict] [--min-contour-area EM2] [--max-gray-cv CV]",
-                "description": "Inspect tables, metrics, names, and CJK Unicode coverage of any TTF/OTF/WOFF2 file. Audit outlines, ink and rendering with --audit. --strict implies audit and returns 1 with ok=false and data.audit on failure.",
+                "usage": "hanfont --json inspect <font_file> [--audit] [--strict] [--charset FILE] [--check-metadata PROJECT] [--render-all] [--min-contour-area EM2] [--max-gray-cv CV]",
+                "description": "Inspect TTF/OTF/WOFF2 tables, metrics, names, CJK coverage and SHA-256. Audit with --audit or --render-all. --charset checks non-whitespace UTF-8 codepoints. --check-metadata compares name, head, hhea and OS/2 against project.json. --strict implies audit and exits 1 on failed checks, missing targets, metadata mismatches or unavailable requested full rendering. See data.summary.failed_checks.",
             },
             {
                 "name": "serve",
@@ -254,7 +321,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # init
     p_init = sub.add_parser("init", help="Initialize a new Chinese font project")
-    p_init.add_argument("project_dir", help="Target project directory")
+    p_init.add_argument("project_dir", help="Directory without project.json, style_template.json or glyphs/*.json")
     p_init.add_argument("--name", default="HanFont Song", help="English font family name")
     p_init.add_argument("--zh-name", default="汉造宋体", help="Chinese font family name")
     p_init.add_argument("--preset", default="songti", choices=list(STYLE_PRESETS.keys()))
@@ -363,16 +430,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_gs.add_argument("project_dir")
     p_gs.add_argument("--chars", help="Optional subset of starter characters to add")
 
-    p_gc = g_sub.add_parser("compose", help="Compose missing glyphs from local recipes")
+    p_gc = g_sub.add_parser("compose", help="Compose missing glyphs from local recipes",
+                            description="Keep existing glyphs. Unresolved targets block all writes by default.",
+                            epilog="Example: hanfont --json glyph compose demo --charset sample.txt --dry-run")
     p_gc.add_argument("project_dir")
-    p_gc.add_argument("--chars", help="Subset of trial characters (default all 100)")
+    targets = p_gc.add_mutually_exclusive_group()
+    targets.add_argument("--chars", help="Literal characters (default all 100 recipes)")
+    targets.add_argument("--charset", metavar="FILE", help="UTF-8 target text, ignoring whitespace")
+    mode = p_gc.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="Report planned glyphs and failures without writing")
+    mode.add_argument("--allow-partial", action="store_true", help="Add successful glyphs even if some targets fail")
 
     # build
-    p_build = sub.add_parser("build", help="Compile project to TTF, OTF, and/or WOFF2")
+    p_build = sub.add_parser("build", help="Compile project to TTF, OTF, and/or WOFF2",
+                             description="Check glyphs before writing. All requested formats must encode successfully.",
+                             epilog="Example: hanfont build demo --formats ttf --charset sample.txt --stem review")
     p_build.add_argument("project_dir")
     p_build.add_argument("--formats", default="ttf,otf,woff2", help="Comma-separated: ttf,otf,woff2")
     p_build.add_argument("--out", help="Output directory (default: <project_dir>/dist)")
-    p_build.add_argument("--stem", help="Output filename stem")
+    p_build.add_argument("--stem", help="Output filename stem only (use --out for directories)")
+    p_build.add_argument("--charset", metavar="FILE", help="Require every non-whitespace UTF-8 target before export")
 
     # preview
     p_prev = sub.add_parser("preview", help="Render SVG and optional PNG specimen sheet")
@@ -403,6 +480,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_ins.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     p_ins.add_argument("--audit", action="store_true", help="Check outlines, ink and rendering")
     p_ins.add_argument("--strict", action="store_true", help="Run audit and exit 1 on failed checks")
+    p_ins.add_argument("--charset", metavar="FILE", help="Check UTF-8 target text, fail on missing mappings with --strict")
+    p_ins.add_argument("--check-metadata", metavar="PROJECT",
+                       help="Compare name, head, hhea and OS/2 with the project directory's project.json, fail on mismatch with --strict")
+    p_ins.add_argument("--render-all", action="store_true", help="Audit and render all eligible mappings at each size")
     p_ins.add_argument("--min-contour-area", type=float, help="Audit minimum area in em² (default 0.000004)")
     p_ins.add_argument("--max-gray-cv", type=float, help="Audit maximum ink CV (default 0.65)")
 
@@ -733,17 +814,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 removed = proj.delete_glyph(args.char)
                 data = {"char": args.char, "deleted": removed}
             elif args.glyph_cmd == "compose":
-                from hanfont.compose import RECIPES, compose
-
-                chars = dict.fromkeys(RECIPES if args.chars is None else args.chars)
-                unknown = "".join(c for c in chars if c not in RECIPES)
-                if unknown or not chars:
-                    raise ValueError(f"Expected trial characters, unknown: {unknown!r}")
-                added = "".join(c for c in chars if c not in proj.glyphs)
-                if added:
-                    proj.put_glyphs([compose(c) for c in added])
-                data = {"added_count": len(added), "added_chars": added,
-                        "skipped_count": len(chars) - len(added), "total_glyphs": len(proj.glyphs)}
+                return _compose_batch(proj, args, as_json)
             elif args.glyph_cmd == "seed":
                 records = get_starter_glyphs(args.chars)
                 proj.put_glyphs(records)
@@ -757,7 +828,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         if cmd == "build":
             proj = FontProject.load(args.project_dir)
             fmts = [f.strip() for f in args.formats.split(",") if f.strip()]
-            res = compile_project(proj, formats=fmts, out_dir=args.out, stem=args.stem)
+            res = compile_project(proj, formats=fmts, out_dir=args.out, stem=args.stem, charset_path=args.charset)
             _emit({"ok": True, "command": "build", "data": res}, as_json)
             return 0
 
@@ -794,18 +865,33 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 0
 
         if cmd == "inspect":
-            res = inspect_font(args.font_file)
+            res = inspect_font(args.font_file, args.charset, check_metadata=args.check_metadata)
+            coverage = res.get("coverage")
             ok = True
-            if args.audit or args.strict or args.min_contour_area is not None or args.max_gray_cv is not None:
+            if (args.audit or args.strict or args.render_all or args.min_contour_area is not None
+                    or args.max_gray_cv is not None):
                 cfg = AuditConfig(
+                    render_limit=max(1, res["mapped_codepoints"]) if args.render_all else AuditConfig.render_limit,
                     min_area=AuditConfig.min_area if args.min_contour_area is None else args.min_contour_area,
                     max_gray_cv=AuditConfig.max_gray_cv if args.max_gray_cv is None else args.max_gray_cv,
                 )
                 report = audit_font(args.font_file, cfg)
                 res["audit"] = report
-                ok = report["passed"] or not args.strict
+                summary = _inspection_summary(res, args.strict, args.render_all)
+                res["summary"] = summary
+                ok = not args.strict or summary["passed"]
                 if not as_json:
-                    _print_audit(report)
+                    _print_audit(report, summary)
+                    if coverage:
+                        print(f"Target coverage {coverage['mapped']}/{coverage['required']}")
+                        for item in coverage["missing"]:
+                            print("  missing", item["codepoint"], item["char"], "×", item["occurrences"])
+                    if "metadata" in res:
+                        metadata = res["metadata"]
+                        print("Project metadata", "PASS" if metadata["passed"] else "FAIL")
+                        for issue in metadata["issues"]:
+                            print(f"  {issue['table']}.{issue['field']}  expected {issue['expected']!r}, "
+                                  f"got {issue['actual']!r}")
                     return 0 if ok else 1
             _emit({"ok": ok, "command": "inspect", "data": res}, as_json)
             return 0 if ok else 1
@@ -1047,11 +1133,16 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         raise ValueError(f"Unhandled command: {cmd}")
     except Exception as exc:
+        error = {"code": type(exc).__name__, "message": str(exc)}
+        if isinstance(exc, AuditGlyphError):
+            error.update(exc.location)
+        if isinstance(exc, MissingGlyphsError):
+            error["missing"] = exc.missing
         _emit(
             {
                 "ok": False,
                 "command": getattr(args, "command", None),
-                "error": {"code": type(exc).__name__, "message": str(exc)},
+                "error": error,
             },
             as_json=as_json,
         )

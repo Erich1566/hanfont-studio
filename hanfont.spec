@@ -20,9 +20,9 @@ hiddenimports = (
 binaries = collect_dynamic_libs("shapely") + collect_dynamic_libs("pypdfium2")
 datas = [
     ("hanfont/web/index.html", "hanfont/web"),
-    ("hanfont/skills", "hanfont/skills"),
-    ("AGENT_SKILL.md", "."),
-    ("README.md", "."),
+    # The offline guide has no dependencies on the repository's proof images.
+    ("hanfont/skills/AGENT_SKILL.md", "."),
+    ("hanfont/skills/README.md", "."),
 ] + collect_data_files("fontTools")
 
 a = Analysis(

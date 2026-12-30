@@ -128,7 +128,7 @@ def render_specimen_png(
     from PIL import Image, ImageDraw, ImageFont
 
     with tempfile.TemporaryDirectory(prefix="hanfont_prev_") as tmp:
-        res = compile_project(project, formats=("ttf",), out_dir=tmp)
+        res = compile_project(project, formats=("ttf",), out_dir=tmp, allow_blank=True)
         import io
         ttf_path = res["outputs"]["ttf"]["path"]
         font = ImageFont.truetype(io.BytesIO(Path(ttf_path).read_bytes()), font_size)

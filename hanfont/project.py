@@ -8,7 +8,7 @@ import threading
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, Iterator, List, Optional
 
 from hanfont.styles import FontStyle, get_preset
 
@@ -63,6 +63,16 @@ class GlyphRecord:
     svg_viewbox: List[float] = field(default_factory=lambda: [0.0, 0.0, 1000.0, 1000.0])
     tags: List[str] = field(default_factory=list)
 
+    def validate_codepoint(self) -> None:
+        if not isinstance(self.char, str) or len(self.char) != 1:
+            raise ValueError(f"Expected one Unicode character, got {self.char!r}")
+        cp = ord(self.char)
+        if 0xD800 <= cp <= 0xDFFF:
+            raise ValueError(f"Invalid Unicode surrogate U+{cp:04X}")
+        if type(self.codepoint) is not int or cp != self.codepoint:
+            actual = f"U+{self.codepoint:04X}" if isinstance(self.codepoint, int) else repr(self.codepoint)
+            raise ValueError(f"Codepoint conflict for {self.char!r}: expected U+{cp:04X}, got {actual}")
+
     @property
     def glyph_name(self) -> str:
         if self.codepoint < 0x10000:
@@ -86,7 +96,9 @@ class GlyphRecord:
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "GlyphRecord":
         ch = data["char"]
-        cp = int(data.get("codepoint", ord(ch)))
+        cp = data["codepoint"] if "codepoint" in data else ord(ch)
+        if isinstance(cp, str):
+            cp = int(cp)
         return cls(
             char=ch,
             codepoint=cp,
@@ -119,9 +131,14 @@ class FontProject:
         self.metadata = metadata
         self.style = style
         self.glyphs: Dict[str, GlyphRecord] = glyphs or {}
+        self._glyph_sources: Dict[int, Path] = {}
         self.style_template: Optional[Dict[str, Any]] = style_template
         self._saved_template: Optional[Dict[str, Any]] = None
         self._lock = threading.RLock()
+
+    @classmethod
+    def _glyph_files(cls, root: Path) -> Iterator[Path]:
+        return (p for p in (root / cls.GLYPHS_DIR).glob("*.json") if not p.name.startswith("."))
 
     @classmethod
     def create(
@@ -133,6 +150,16 @@ class FontProject:
         designer: str = "HanFont Studio",
     ) -> "FontProject":
         root_path = Path(root)
+        project_file = root_path / cls.PROJECT_FILE
+        if os.path.lexists(project_file):
+            raise FileExistsError(
+                f"Project file already exists: {project_file}. Use hanfont info to inspect it or choose a new directory."
+            )
+        template = root_path / cls.STYLE_TEMPLATE_FILE
+        existing = template if os.path.lexists(template) else next(cls._glyph_files(root_path), None)
+        if existing is not None:
+            raise FileExistsError(f"Found project data at {existing}. Check the files or choose a new directory.")
+
         root_path.mkdir(parents=True, exist_ok=True)
         (root_path / cls.GLYPHS_DIR).mkdir(exist_ok=True)
         (root_path / cls.BUILD_DIR).mkdir(exist_ok=True)
@@ -147,14 +174,20 @@ class FontProject:
         return proj
 
     @classmethod
-    def load(cls, root: Path | str) -> "FontProject":
-        root_path = Path(root)
-        proj_file = root_path / cls.PROJECT_FILE
+    def load_settings(cls, root: Path | str) -> tuple[FontMetadata, FontStyle]:
+        """Read project.json without scanning glyphs or loading templates."""
+        proj_file = Path(root) / cls.PROJECT_FILE
         if not proj_file.exists():
             raise FileNotFoundError(f"Not a HanFont project (missing {proj_file})")
         raw = json.loads(proj_file.read_text(encoding="utf-8"))
         meta = FontMetadata.from_dict(raw.get("metadata", {}))
         style = FontStyle.from_dict(raw.get("style", {}))
+        return meta, style
+
+    @classmethod
+    def load(cls, root: Path | str) -> "FontProject":
+        root_path = Path(root)
+        meta, style = cls.load_settings(root_path)
 
         style_tpl: Optional[Dict[str, Any]] = None
         st_file = root_path / cls.STYLE_TEMPLATE_FILE
@@ -166,16 +199,20 @@ class FontProject:
             except (json.JSONDecodeError, OSError):
                 style_tpl = None
 
-        glyphs: Dict[str, GlyphRecord] = {}
-        glyphs_dir = root_path / cls.GLYPHS_DIR
-        if glyphs_dir.exists():
-            for gf in sorted(glyphs_dir.glob("*.json")):
-                if gf.name.startswith("."):
-                    continue
-                gdata = json.loads(gf.read_text(encoding="utf-8"))
-                rec = GlyphRecord.from_dict(gdata)
-                glyphs[rec.char] = rec
-        project = cls(root_path, meta, style, glyphs, style_template=style_tpl)
+        project = cls(root_path, meta, style, style_template=style_tpl)
+        for gf in sorted(cls._glyph_files(root_path)):
+            try:
+                rec = GlyphRecord.from_dict(json.loads(gf.read_text(encoding="utf-8")))
+                rec.validate_codepoint()
+            except (TypeError, KeyError, ValueError) as exc:
+                raise ValueError(f"Invalid glyph file {gf}: {exc}") from exc
+            previous = project._glyph_sources.get(rec.codepoint)
+            if previous is not None:
+                raise ValueError(f"Duplicate {rec.char!r} U+{rec.codepoint:04X} in {previous} and {gf}")
+            if gf.stem.startswith("U+") and gf.stem.upper() != f"U+{rec.codepoint:04X}":
+                raise ValueError(f"Codepoint conflict: {gf} contains {rec.char!r} U+{rec.codepoint:04X}")
+            project._glyph_sources[rec.codepoint] = gf
+            project.glyphs[rec.char] = rec
         project._saved_template = deepcopy(style_tpl)
         return project
 
@@ -214,43 +251,40 @@ class FontProject:
             self.save()
 
     def glyph_file(self, codepoint: int) -> Path:
+        # A loaded glyph may have a custom filename. Reuse it on edits and deletion.
+        if codepoint in self._glyph_sources:
+            return self._glyph_sources[codepoint]
         return self.root / self.GLYPHS_DIR / f"U+{codepoint:04X}.json"
 
     def put_glyph(self, record: GlyphRecord) -> GlyphRecord:
-        with self._lock:
-            self.glyphs[record.char] = record
-            (self.root / self.GLYPHS_DIR).mkdir(exist_ok=True)
-            _atomic_write_text(
-                self.glyph_file(record.codepoint),
-                json.dumps(record.to_dict(), ensure_ascii=False, indent=2),
-            )
-            self.save()
-            return record
+        self.put_glyphs([record])
+        return record
 
     def put_glyphs(self, records: Iterable[GlyphRecord]) -> int:
         """Batch-write multiple glyphs and update project.json once."""
         with self._lock:
-            (self.root / self.GLYPHS_DIR).mkdir(exist_ok=True)
-            count = 0
+            records = list(records)
             for record in records:
-                self.glyphs[record.char] = record
+                record.validate_codepoint()
+            (self.root / self.GLYPHS_DIR).mkdir(exist_ok=True)
+            for record in records:
                 _atomic_write_text(
                     self.glyph_file(record.codepoint),
                     json.dumps(record.to_dict(), ensure_ascii=False, indent=2),
                 )
-                count += 1
-            if count > 0:
+                self.glyphs[record.char] = record
+            if records:
                 self.save()
-            return count
+            return len(records)
 
     def delete_glyph(self, char: str) -> bool:
         with self._lock:
-            rec = self.glyphs.pop(char, None)
+            rec = self.glyphs.get(char)
             if rec is None:
                 return False
-            gf = self.glyph_file(rec.codepoint)
-            if gf.exists():
-                gf.unlink()
+            self.glyph_file(rec.codepoint).unlink(missing_ok=True)
+            self._glyph_sources.pop(rec.codepoint, None)
+            del self.glyphs[char]
             self.save()
             return True
 
